@@ -1,6 +1,7 @@
 package io.github.hofheinz.easywalk.ui
 
 import android.graphics.Color
+import android.graphics.Point
 import android.graphics.PointF
 import android.view.View
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +51,6 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
-import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
 /** What a map shows. */
@@ -77,10 +77,13 @@ sealed interface MapCamera {
     data class Frame(val area: Area?) : MapCamera
 }
 
-/** Where the frame for choosing an area is on a map of the given size. [top] is covered by the back button. */
+/**
+ * Where the frame for choosing an area is on a map of the given size. [top] is covered by the back button. The
+ * frame is right below it, so that the zoom buttons have room at the bottom.
+ */
 fun frameIn(size: Size, top: Float): Rect {
-    val side = minOf(size.width * 0.86f, (size.height - top) * 0.92f).coerceAtLeast(1f)
-    return Rect(Offset((size.width - side) / 2, top + (size.height - top - side) / 2), Size(side, side))
+    val side = minOf(size.width * 0.86f, (size.height - top) * 0.94f).coerceAtLeast(1f)
+    return Rect(Offset((size.width - side) / 2, top + (size.height - top) * 0.02f), Size(side, side))
 }
 
 /** How much of the top of a full-screen map the clock and the back button cover, in pixels. */
@@ -93,10 +96,23 @@ fun mapTopInset(): Int {
 /** Replaces the map in tests, which have no graphics hardware to draw it. */
 val LocalMapStandIn = staticCompositionLocalOf<(@Composable (MapContent, Modifier) -> Unit)?> { null }
 
-/** [onTap] gets every place the user taps. [onFrame] gets the area in the frame whenever the map has moved. */
+/**
+ * [onTap] gets every place the user taps. [onFrame] gets the area in the frame whenever the map has moved.
+ * [overlay] is drawn on the map, but below the zoom buttons.
+ */
 @Composable
-fun WalkMap(content: MapContent, modifier: Modifier = Modifier, onTap: ((LatLon) -> Unit)? = null, onFrame: ((Area) -> Unit)? = null) {
-    LocalMapStandIn.current?.let { return it(content, modifier) }
+fun WalkMap(
+    content: MapContent,
+    modifier: Modifier = Modifier,
+    onTap: ((LatLon) -> Unit)? = null,
+    onFrame: ((Area) -> Unit)? = null,
+    overlay: @Composable () -> Unit = {},
+) {
+    LocalMapStandIn.current?.let { standIn ->
+        standIn(content, modifier)
+        overlay()
+        return
+    }
     val context = LocalContext.current
     val label = stringResource(R.string.map_label)
     val inset = with(LocalDensity.current) { 56.dp.roundToPx() }
@@ -121,6 +137,7 @@ fun WalkMap(content: MapContent, modifier: Modifier = Modifier, onTap: ((LatLon)
     }
     Box(modifier) {
         AndroidView({ controller.view.apply { contentDescription = label } }, Modifier.fillMaxSize())
+        overlay()
         // Pinching is not obvious to everyone, so there are buttons too.
         Column(Modifier.align(Alignment.BottomEnd).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SquareButton(R.drawable.ic_plus, stringResource(R.string.zoom_in), { controller.zoom(1.0) })
@@ -280,7 +297,13 @@ private class MapController(val view: MapView, private val inset: Int) {
     }
 
     fun zoom(by: Double) {
-        map?.animateCamera(CameraUpdateFactory.zoomBy(by))
+        val update = if (content.camera is MapCamera.Frame) {
+            val center = frameIn(Size(view.width.toFloat(), view.height.toFloat()), topInset.toFloat()).center
+            CameraUpdateFactory.zoomBy(by, Point(center.x.toInt(), center.y.toInt()))
+        } else {
+            CameraUpdateFactory.zoomBy(by)
+        }
+        map?.animateCamera(update)
     }
 
     fun onLifecycle(event: Lifecycle.Event) {
@@ -342,7 +365,7 @@ private const val YELLOW = 0xFFFFCC00.toInt()
 private const val BLUE = 0xFF1F5C80.toInt()
 private const val GREEN = 0xFF1A6640.toInt()
 
-private fun LatLon.point(): Point = Point.fromLngLat(lon, lat)
+private fun LatLon.point() = org.maplibre.geojson.Point.fromLngLat(lon, lat)
 
 private fun List<LatLon>.feature(): Feature = Feature.fromGeometry(LineString.fromLngLats(map { it.point() }))
 

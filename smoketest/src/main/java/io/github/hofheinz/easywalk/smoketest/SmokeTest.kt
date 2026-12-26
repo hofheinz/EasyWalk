@@ -23,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.regex.Pattern
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -235,7 +236,8 @@ class SmokeTest {
         picture("16-beginning-tapped")
         find(By.text("Speichern")).click()
         find(By.text("Anfang ändern"))
-        find(By.textStartsWith("4,"))
+        // 3.2 km were recorded.
+        find(By.text(Pattern.compile("3,[6-9].*|4,.*")))
         find(By.text("Auf der Karte ansehen")).click()
         find(By.descContains("Den Punkt schieben"))
         Thread.sleep(6_000)

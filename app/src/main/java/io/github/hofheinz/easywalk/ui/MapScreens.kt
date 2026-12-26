@@ -77,8 +77,9 @@ fun SaveMapScreen(
     Column(Modifier.fillMaxSize().background(Ground)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val content = MapContent(saved = areas.filter { it.complete }.map { it.area }, camera = MapCamera.Frame(target))
-            WalkMap(content, Modifier.fillMaxSize(), onFrame = { framed = it })
-            if (shown == null) Frame(Modifier.fillMaxSize())
+            WalkMap(content, Modifier.fillMaxSize(), onFrame = { framed = it }) {
+                if (shown == null) Frame(Modifier.fillMaxSize())
+            }
             BackButton(onBack)
         }
         Panel {
