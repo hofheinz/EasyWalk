@@ -85,17 +85,26 @@ class SmokeTest {
     @Before
     fun prepare() {
         waitForInternet()
-        shell("appops set ${context.packageName} android:mock_location allow")
         shell("pm clear $APP")
         // Android goes on clearing in the background, which would also undo the choice of language.
         Thread.sleep(5_000)
         shell("cmd locale set-app-locales $APP --locales de-DE")
         shell("settings put system font_scale 1.0")
         shell("rm -f /data/local/tmp/easywalk-failure.png")
-        gps.addTestProvider(
-            LocationManager.GPS_PROVIDER, false, false, false, false, true, true, true,
-            ProviderProperties.POWER_USAGE_HIGH, ProviderProperties.ACCURACY_FINE,
-        )
+        for (attempt in 1..10) {
+            shell("appops set ${context.packageName} android:mock_location allow")
+            try {
+                gps.addTestProvider(
+                    LocationManager.GPS_PROVIDER, false, false, false, false, true, true, true,
+                    ProviderProperties.POWER_USAGE_HIGH, ProviderProperties.ACCURACY_FINE,
+                )
+                break
+            } catch (e: SecurityException) {
+                // Right after the installation, Android sometimes forgets the permission again.
+                if (attempt == 10) throw e
+                Thread.sleep(2_000)
+            }
+        }
         gps.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true)
     }
 
@@ -213,6 +222,9 @@ class SmokeTest {
         Thread.sleep(4_000)
         picture(name)
         assertTrue("nothing to choose from", device.currentPackageName != APP)
+        // The picture itself. Only the app can read it, or root.
+        shell("su 0 cp -r /data/data/$APP/cache/share /data/local/tmp/easywalk-$name-sent")
+        shell("su 0 chmod -R 755 /data/local/tmp/easywalk-$name-sent")
         device.pressBack()
         find(By.text("Teilen"))
     }

@@ -15,9 +15,6 @@ fetch_pictures() {
     [ "$1" = again ] || [ ! -e "walk/$f" ] || continue
     adb pull "/data/local/tmp/$f" walk/ > /dev/null < /dev/null
   done
-  # The picture that was made for sending. Only the app itself can read it, or root.
-  adb exec-out "su 0 sh -c 'cat /data/data/io.github.hofheinz.easywalk.preview/cache/share/*.jpg 2> /dev/null'" > walk/sent.tmp < /dev/null
-  if [ "$(tail -c 2 walk/sent.tmp | xxd -p)" = ffd9 ]; then mv walk/sent.tmp "walk/sent-$(md5sum < walk/sent.tmp | cut -c1-6).jpg"; else rm -f walk/sent.tmp; fi
 }
 # Also while the test runs, so that they survive if the emulator crashes.
 (while sleep 4; do fetch_pictures; done) &
@@ -37,6 +34,9 @@ if [ $status != 0 ]; then
   echo "::endgroup::"
   echo "::group::System crashes"
   timeout 20 adb logcat -d -b crash | tail -80 | cut -c1-300
+  # If the connection to the emulator broke, this has what came after that.
+  adb shell uptime
+  timeout 20 adb logcat -d -t 400 | cut -c1-200
   echo "::endgroup::"
   # Everything of the last minutes: base64 -d | gunzip
   echo "::group::logcat"
@@ -47,7 +47,7 @@ fi
 
 # Small copies in the log, for whoever cannot download the pictures: base64 -d turns one back into a JPEG.
 if command -v convert > /dev/null; then
-  for f in walk/*.png walk/sent-*.jpg; do
+  for f in walk/*.png walk/easywalk-*/*.jpg; do
     [ -e "$f" ] || continue
     echo "::group::$f"
     convert "$f" -resize 540x -quality 70 jpg:- | base64 -w 0
