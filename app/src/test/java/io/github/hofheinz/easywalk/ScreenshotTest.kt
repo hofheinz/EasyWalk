@@ -1,0 +1,135 @@
+package io.github.hofheinz.easywalk
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.hofheinz.easywalk.core.Highlight
+import io.github.hofheinz.easywalk.core.Landmark
+import io.github.hofheinz.easywalk.core.LatLon
+import io.github.hofheinz.easywalk.core.TrackPoint
+import io.github.hofheinz.easywalk.core.WalkSummary
+import io.github.hofheinz.easywalk.record.Recording
+import io.github.hofheinz.easywalk.ui.EasyWalkTheme
+import io.github.hofheinz.easywalk.ui.FinishedScreen
+import io.github.hofheinz.easywalk.ui.HomeScreen
+import io.github.hofheinz.easywalk.ui.LocalMapStandIn
+import io.github.hofheinz.easywalk.ui.ProgressScreen
+import io.github.hofheinz.easywalk.ui.RecordingScreen
+import io.github.hofheinz.easywalk.ui.Tab
+import io.github.hofheinz.easywalk.ui.TabScaffold
+import io.github.hofheinz.easywalk.ui.WalkScreen
+import io.github.hofheinz.easywalk.ui.WalksScreen
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Draws every screen in both languages, also on a small phone with large text. Pictures go to app/build/screens. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = android.app.Application::class)
+class ScreenshotTest(private val name: String, private val qualifiers: String, private val fontScale: Float) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun variants() = listOf(
+            arrayOf<Any>("en", "en-rGB-w400dp-h860dp-xhdpi", 1f),
+            arrayOf<Any>("de", "de-rDE-w400dp-h860dp-xhdpi", 1f),
+            arrayOf<Any>("de-large", "de-rDE-w360dp-h640dp-xhdpi", 1.3f),
+        )
+    }
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val line = (0..80).map { LatLon(50.45 + 0.005 * sin(it * Math.PI / 40), 9.93 + 0.009 * cos(it * Math.PI / 40) + 0.002 * sin(it / 6.0)) }
+    private val points = line.mapIndexed { i, p -> TrackPoint(i * 50_000L, p.lat, p.lon, (430 + 30 * sin(i / 9.0) + i * (80 - i) / 40).toFloat()) }
+
+    private fun walk(id: Long, start: String, minutes: Int, km: Double, climb: Int?) =
+        LocalDateTime.parse(start).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            .let { WalkSummary(id, it, it + minutes * 60_000L, km * 1000, climb, line.take(20 + id.toInt() * 15)) }
+
+    private val walks = listOf(
+        walk(4, "2026-10-08T10:12", 68, 4.2, 96), walk(3, "2026-10-06T15:30", 48, 3.1, 41),
+        walk(2, "2026-10-04T18:05", 95, 5.6, 164), walk(1, "2026-10-01T11:40", 72, 4.1, 95),
+    )
+
+    private fun shoot(screen: String, content: @Composable () -> Unit) {
+        show(content)
+        compose.onRoot().captureRoboImage("build/screens/$name-$screen.png")
+    }
+
+    private fun show(content: @Composable () -> Unit) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalMapStandIn provides { tracks, marker, modifier ->
+                    Canvas(modifier) {
+                        drawRect(Color(0xFFE6EFDC))
+                        fun at(p: LatLon) = Offset(((p.lon - 9.918) / 0.024 * size.width).toFloat(), ((50.457 - p.lat) / 0.014 * size.height).toFloat())
+                        tracks.forEach { t -> t.zipWithNext { a, b -> drawLine(Color(0xFF12211A), at(a), at(b), 9.dp.toPx(), StrokeCap.Round) } }
+                        tracks.forEach { t -> t.zipWithNext { a, b -> drawLine(Color(0xFFFFCC00), at(a), at(b), 5.dp.toPx(), StrokeCap.Round) } }
+                        marker?.let { drawCircle(Color(0xFF1F5C80), 10.dp.toPx(), at(it)) }
+                    }
+                },
+            ) { EasyWalkTheme(content) }
+        }
+    }
+
+    @Test
+    fun home() = shoot("1-home") { TabScaffold(Tab.WALK, {}) { HomeScreen(1, 3, 1744, {}, {}) } }
+
+    @Test
+    fun recording() = shoot("2-recording") {
+        RecordingScreen(Recording(1, 0, points.take(50), 2600.0, 82), 42 * 60_000L, true, {}, {})
+    }
+
+    @Test
+    fun recordingWithoutSignal() = shoot("2b-no-signal") { RecordingScreen(Recording(1, 0), 20_000L, true, {}, {}) }
+
+    @Test
+    fun finishAsksFirst() {
+        var finished = false
+        show { RecordingScreen(Recording(1, 0, points.take(50), 2600.0, 82), 42 * 60_000L, true, {}, { finished = true }) }
+        val german = name.startsWith("de")
+        compose.onNodeWithText(if (german) "Beenden" else "Finish walk").performClick()
+        assertTrue(!finished)
+        compose.onNode(isDialog()).captureRoboImage("build/screens/$name-2c-question.png")
+        val yes = compose.onNodeWithText(if (german) "Ja, beenden" else "Yes, finish")
+        yes.assertIsDisplayed()
+        yes.performClick()
+        assertTrue(finished)
+    }
+
+    @Test
+    fun finished() = shoot("3-finished") { FinishedScreen(walks[0], Highlight.LandmarkReached(Landmark.RIGI), 2, 3, {}, {}) }
+
+    @Test
+    fun walk() = shoot("4-walk") { WalkScreen(walks[0], points, Highlight.RouteAgain(5, 4), {}, {}) }
+
+    @Test
+    fun walks() = shoot("5-walks") { TabScaffold(Tab.WALKS, {}) { WalksScreen(walks, {}, {}) } }
+
+    @Test
+    fun progress() = shoot("6-progress") { TabScaffold(Tab.PROGRESS, {}) { ProgressScreen(1840, listOf(1, 2, 2, 3, 2, 2), 3, {}) } }
+}

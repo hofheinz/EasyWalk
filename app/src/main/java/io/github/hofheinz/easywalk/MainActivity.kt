@@ -1,0 +1,221 @@
+package io.github.hofheinz.easywalk
+
+import android.Manifest
+import android.content.Intent
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.core.location.LocationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import io.github.hofheinz.easywalk.core.WalkSummary
+import io.github.hofheinz.easywalk.core.highlightFor
+import io.github.hofheinz.easywalk.core.routeHighlight
+import io.github.hofheinz.easywalk.core.walksPerWeek
+import io.github.hofheinz.easywalk.record.RecordingService
+import io.github.hofheinz.easywalk.ui.AllOnMapScreen
+import io.github.hofheinz.easywalk.ui.EasyWalkTheme
+import io.github.hofheinz.easywalk.ui.FinishedScreen
+import io.github.hofheinz.easywalk.ui.HomeScreen
+import io.github.hofheinz.easywalk.ui.ProgressScreen
+import io.github.hofheinz.easywalk.ui.Question
+import io.github.hofheinz.easywalk.ui.RecordingScreen
+import io.github.hofheinz.easywalk.ui.Tab
+import io.github.hofheinz.easywalk.ui.TabScaffold
+import io.github.hofheinz.easywalk.ui.WalkScreen
+import io.github.hofheinz.easywalk.ui.WalksScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.ZoneId
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val transparent = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(transparent, transparent)
+        setContent { EasyWalkTheme { EasyWalk(application as EasyWalkApp) } }
+    }
+}
+
+@Composable
+private fun EasyWalk(app: EasyWalkApp) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val zone = remember { ZoneId.systemDefault() }
+    val walks by app.repository.walks.collectAsStateWithLifecycle(null)
+    val recording by app.recorder.recording.collectAsStateWithLifecycle()
+    val goal by app.goal.value.collectAsStateWithLifecycle()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var finishedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val nav = rememberNavController()
+
+    LifecycleResumeEffect(Unit) {
+        now = System.currentTimeMillis()
+        // A recording that was cut off, for example by an empty battery, carries on. This has to happen
+        // while the app is visible, otherwise Android does not allow the use of GPS.
+        if (RecordingService.hasGpsPermission(context)) {
+            scope.launch { if (app.recorder.recording.value == null && app.hasWalkToResume()) RecordingService.start(context) }
+        }
+        app.fillMissingHeights()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(recording != null) {
+        while (recording != null) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+
+    val start = rememberStartWalk { RecordingService.start(context) }
+    val current = recording
+    val all = walks ?: return
+    val finished = finishedId?.let { id -> all.find { it.id == id } }
+    val thisWeek = walksPerWeek(all, now, zone, 1).single()
+    val totalClimb = all.sumOf { it.climbM ?: 0 }
+
+    if (current != null) {
+        val manager = context.getSystemService(LocationManager::class.java)
+        RecordingScreen(
+            recording = current,
+            now = now,
+            gpsOn = remember(now) { LocationManagerCompat.isLocationEnabled(manager) },
+            onSwitchGpsOn = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+            onFinish = {
+                app.scope.launch {
+                    finishedId = app.recorder.finish(System.currentTimeMillis())
+                    app.repository.fillMissingHeights()
+                }
+            },
+        )
+        return
+    }
+    if (finished != null) {
+        val done = {
+            finishedId = null
+            nav.popBackStack(Tab.WALK.route, false)
+            Unit
+        }
+        BackHandler(onBack = done)
+        FinishedScreen(
+            walk = finished,
+            highlight = remember(finished, all, goal) { highlightFor(finished, all, goal, zone) },
+            walksThisWeek = thisWeek,
+            goal = goal,
+            onMap = { done(); nav.navigate("walk/${finished.id}") },
+            onDone = done,
+        )
+        return
+    }
+    NavHost(
+        nav, Tab.WALK.route,
+        enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
+    ) {
+        val select = { tab: Tab ->
+            nav.navigate(tab.route) {
+                popUpTo(Tab.WALK.route)
+                launchSingleTop = true
+            }
+        }
+        composable(Tab.WALK.route) {
+            TabScaffold(Tab.WALK, select) { HomeScreen(thisWeek, goal, totalClimb, start) { select(Tab.PROGRESS) } }
+        }
+        composable(Tab.WALKS.route) {
+            TabScaffold(Tab.WALKS, select) { WalksScreen(all, { nav.navigate("walk/$it") }, { nav.navigate("map") }) }
+        }
+        composable(Tab.PROGRESS.route) {
+            TabScaffold(Tab.PROGRESS, select) { ProgressScreen(totalClimb, walksPerWeek(all, now, zone, 6), goal, app.goal::set) }
+        }
+        composable("map") { AllOnMapScreen(all) { nav.popBackStack() } }
+        composable("walk/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("id") ?: return@composable
+            val walk = all.find { it.id == id }
+            if (walk != null) {
+                WalkDetails(app, walk, all, onBack = { nav.popBackStack() }) {
+                    nav.popBackStack()
+                    app.scope.launch { app.repository.delete(id) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WalkDetails(app: EasyWalkApp, walk: WalkSummary, all: List<WalkSummary>, onBack: () -> Unit, onDelete: () -> Unit) {
+    val points by remember(walk.id) { app.repository.track(walk.id) }.collectAsStateWithLifecycle(null)
+    val note = remember(walk, all) { routeHighlight(walk, all.filter { it.startedAt < walk.startedAt }) }
+    points?.let { WalkScreen(walk, it, note, onBack, onDelete) }
+}
+
+/**
+ * Returns the action for the Start button. The first time, it explains why GPS is needed before Android
+ * asks for permission, because people tend to say no to a question they do not expect.
+ */
+@Composable
+private fun rememberStartWalk(onReady: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    var explaining by rememberSaveable { mutableStateOf(false) }
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
+        if (RecordingService.hasGpsPermission(context)) onReady() else refused = true
+    }
+    if (explaining) {
+        Question(
+            title = stringResource(R.string.permission_title),
+            text = stringResource(R.string.permission_text),
+            yes = stringResource(R.string.permission_ok),
+            no = stringResource(R.string.not_now),
+            onYes = {
+                explaining = false
+                launcher.launch(
+                    buildList {
+                        add(Manifest.permission.ACCESS_FINE_LOCATION)
+                        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                    }.toTypedArray(),
+                )
+            },
+            onNo = { explaining = false },
+        )
+    }
+    if (refused) {
+        Question(
+            title = stringResource(R.string.permission_title),
+            text = stringResource(R.string.permission_settings_text),
+            yes = stringResource(R.string.open_settings),
+            no = stringResource(R.string.not_now),
+            onYes = {
+                refused = false
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            },
+            onNo = { refused = false },
+        )
+    }
+    return { if (RecordingService.hasGpsPermission(context)) onReady() else explaining = true }
+}

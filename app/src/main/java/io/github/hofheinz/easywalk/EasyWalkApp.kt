@@ -1,0 +1,66 @@
+package io.github.hofheinz.easywalk
+
+import android.app.Application
+import android.content.Context
+import androidx.core.content.edit
+import androidx.room.Room
+import io.github.hofheinz.easywalk.data.Terrain
+import io.github.hofheinz.easywalk.data.WalkDb
+import io.github.hofheinz.easywalk.data.WalkRepository
+import io.github.hofheinz.easywalk.record.Recorder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+
+class EasyWalkApp : Application() {
+    /** For work that must be completed even if the screen that started it is closed. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val repository by lazy {
+        val db = Room.databaseBuilder(this, WalkDb::class.java, "walks.db").build()
+        WalkRepository(db.walks(), Terrain(File(filesDir, "terrain")))
+    }
+    val recorder by lazy { Recorder(repository) }
+    val goal by lazy { WeeklyGoal(this) }
+
+    /**
+     * Whether a walk was cut off a short while ago and should go on. One that was cut off longer ago is
+     * closed at its last point instead.
+     */
+    suspend fun hasWalkToResume(): Boolean {
+        val (walk, points) = repository.unfinished() ?: return false
+        val last = points.lastOrNull()?.time ?: walk.startedAt
+        if (System.currentTimeMillis() - last < RESUME_WITHIN_MS) return true
+        if (points.size < 2) repository.delete(walk.id) else repository.finish(walk.id, last)
+        return false
+    }
+
+    fun fillMissingHeights() {
+        scope.launch { repository.fillMissingHeights() }
+    }
+}
+
+private const val RESUME_WITHIN_MS = 60 * 60_000L
+
+/** How many walks a week the user is aiming for. */
+class WeeklyGoal(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val current = MutableStateFlow(prefs.getInt(KEY, 3))
+
+    val value: StateFlow<Int> = current.asStateFlow()
+
+    fun set(goal: Int) {
+        current.value = goal.coerceIn(RANGE)
+        prefs.edit { putInt(KEY, current.value) }
+    }
+
+    companion object {
+        val RANGE = 1..7
+        private const val KEY = "weekly_goal"
+    }
+}

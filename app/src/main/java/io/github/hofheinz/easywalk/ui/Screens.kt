@@ -1,0 +1,446 @@
+package io.github.hofheinz.easywalk.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.hofheinz.easywalk.R
+import io.github.hofheinz.easywalk.core.Highlight
+import io.github.hofheinz.easywalk.core.LatLon
+import io.github.hofheinz.easywalk.core.TrackPoint
+import io.github.hofheinz.easywalk.core.WalkSummary
+import io.github.hofheinz.easywalk.core.landmarksAround
+import io.github.hofheinz.easywalk.core.nextLandmark
+import io.github.hofheinz.easywalk.record.Recording
+import kotlin.math.cos
+import kotlin.math.max
+
+// ---------- Ready ----------
+
+@Composable
+fun HomeScreen(walksThisWeek: Int, goal: Int, totalClimbM: Int, onStart: () -> Unit, onProgress: () -> Unit) {
+    val format = rememberFormat()
+    val startSize = (LocalConfiguration.current.screenHeightDp * 0.3f).dp.coerceIn(170.dp, 250.dp)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp, vertical = 20.dp),
+        Arrangement.SpaceBetween, Alignment.CenterHorizontally,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Heading(stringResource(R.string.home_title), align = TextAlign.Center)
+            Spacer(Modifier.height(22.dp))
+            StartButton(startSize, onStart)
+            Spacer(Modifier.height(18.dp))
+            Quiet(stringResource(R.string.home_hint), align = TextAlign.Center)
+            Spacer(Modifier.height(20.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            WeekCard(walksThisWeek, goal)
+            Card(onClick = onProgress) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Icon(painterResource(R.drawable.ic_peak), null, Modifier.size(44.dp), tint = Ink)
+                    val next = nextLandmark(totalClimbM)
+                    if (next == null) {
+                        Strong(stringResource(R.string.all_landmarks))
+                    } else {
+                        Column {
+                            Strong(stringResource(R.string.to_landmark, format.metres(next.heightM - totalClimbM)))
+                            Quiet(stringResource(R.string.to_landmark_text, format.the(next)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartButton(size: Dp, onClick: () -> Unit) {
+    val label = stringResource(R.string.start_label)
+    Box(Modifier.background(GreenPale, CircleShape).padding(12.dp)) {
+        Surface(
+            onClick, Modifier.size(size).semantics { contentDescription = label; role = Role.Button },
+            shape = CircleShape, color = Green, contentColor = Color.White,
+        ) {
+            Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                Icon(painterResource(R.drawable.ic_walk), null, Modifier.size(size * 0.38f))
+                Heading(stringResource(R.string.start), size = 46.sp, color = Color.White)
+            }
+        }
+    }
+}
+
+// ---------- Walking ----------
+
+@Composable
+fun RecordingScreen(recording: Recording, now: Long, gpsOn: Boolean, onSwitchGpsOn: () -> Unit, onFinish: () -> Unit) {
+    val format = rememberFormat()
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val track = remember(recording.points) { recording.points.map { it.position } }
+    Column(Modifier.fillMaxSize().background(Ground)) {
+        Row(
+            Modifier.fillMaxWidth().background(Ink).statusBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(16.dp).background(Yellow, CircleShape))
+            Text(stringResource(R.string.recording_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            WalkMap(listOf(track), track.lastOrNull(), Modifier.fillMaxSize(), follow = true)
+            if (!gpsOn) {
+                Notice(stringResource(R.string.no_gps), onSwitchGpsOn)
+            } else if (track.isEmpty()) {
+                Notice(stringResource(R.string.searching_gps))
+            }
+        }
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
+            Arrangement.spacedBy(14.dp),
+        ) {
+            val time = format.longDuration(now - recording.startedAt)
+            Text(
+                buildAnnotatedString {
+                    append(time.value)
+                    withStyle(SpanStyle(fontSize = 32.sp)) { append("\u00A0${time.unit}") }
+                },
+                Modifier.padding(horizontal = 8.dp), fontSize = 68.sp, lineHeight = 70.sp, fontWeight = FontWeight.ExtraBold,
+            )
+            Row(Modifier.padding(horizontal = 8.dp), Arrangement.spacedBy(16.dp)) {
+                Stat(format.distance(recording.distanceM), stringResource(R.string.walked), Modifier.weight(1f), 38.sp)
+                Stat(format.climb(recording.climbM), stringResource(R.string.climbed), Modifier.weight(1f), 38.sp)
+            }
+            Quiet(stringResource(R.string.pocket_hint), Modifier.fillMaxWidth(), TextAlign.Center)
+            BigButton(stringResource(R.string.finish), { asking = true }, color = Red, height = 92.dp, size = 32.sp)
+        }
+    }
+    if (asking) {
+        Question(
+            title = stringResource(R.string.finish_question),
+            yes = stringResource(R.string.finish_yes),
+            no = stringResource(R.string.finish_no),
+            onYes = { asking = false; onFinish() },
+            onNo = { asking = false },
+            yesColor = Red,
+        )
+    }
+}
+
+@Composable
+private fun Notice(text: String, onClick: (() -> Unit)? = null) = Card(Modifier.padding(16.dp), onClick, Yellow) { Text(text, fontWeight = FontWeight.Bold) }
+
+// ---------- Finished ----------
+
+@Composable
+fun FinishedScreen(walk: WalkSummary, highlight: Highlight, walksThisWeek: Int, goal: Int, onMap: () -> Unit, onDone: () -> Unit) {
+    val format = rememberFormat()
+    Column(Modifier.fillMaxSize().background(Ground)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().background(Yellow).statusBarsPadding()) {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
+                    Heading(stringResource(R.string.well_done), size = 40.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(format.highlight(highlight), fontSize = 22.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Summit(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.23f).dp.coerceIn(100.dp, 200.dp)))
+            }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), Arrangement.spacedBy(18.dp)) {
+                Stats(
+                    format.distance(walk.distanceM), format.duration(walk.durationMs), format.climb(walk.climbM),
+                    Modifier.padding(horizontal = 8.dp),
+                )
+                WeekCard(walksThisWeek, goal)
+            }
+        }
+        Column(Modifier.navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(10.dp)) {
+            BigButton(stringResource(R.string.see_on_map), onMap, icon = R.drawable.ic_map, size = 24.sp)
+            BigButton(stringResource(R.string.done), onDone, color = Ink, outlined = true, height = 64.dp, size = 22.sp)
+        }
+    }
+}
+
+@Composable
+private fun Summit(modifier: Modifier) = Canvas(modifier) {
+    fun shape(vararg p: Float) = Path().apply {
+        for (i in p.indices step 2) {
+            val x = p[i] / 390 * size.width
+            val y = p[i + 1] / 178 * size.height
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+    drawPath(shape(150f, 178f, 296f, 34f, 332f, 70f, 352f, 56f, 390f, 92f, 390f, 178f), Color(0xFFE0AE00))
+    drawPath(shape(0f, 178f, 58f, 118f, 92f, 138f, 170f, 44f, 212f, 92f, 236f, 80f, 330f, 178f), Green)
+    drawPath(shape(170f, 44f, 212f, 92f, 236f, 80f, 330f, 178f, 190f, 178f, 176f, 110f), DarkGreen)
+    val x = 170f / 390 * size.width
+    drawLine(Ink, Offset(x, 46f / 178 * size.height), Offset(x, 8f / 178 * size.height), 4.dp.toPx(), StrokeCap.Round)
+    drawPath(shape(171f, 8f, 206f, 18f, 171f, 29f), Red)
+}
+
+// ---------- One walk ----------
+
+@Composable
+fun WalkScreen(walk: WalkSummary, points: List<TrackPoint>, routeNote: Highlight?, onBack: () -> Unit, onDelete: () -> Unit) {
+    val format = rememberFormat()
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val track = remember(points) { points.map { it.position } }
+    val heightsKnown = points.size > 1 && points.all { it.height != null }
+    var position by remember(points.size) { mutableIntStateOf(points.indices.maxByOrNull { points[it].height ?: 0f } ?: 0) }
+    Column(Modifier.fillMaxSize().background(Ground)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            WalkMap(remember(track) { listOf(track) }, if (heightsKnown) track.getOrNull(position) else null, Modifier.fillMaxSize())
+            BackButton(onBack)
+            if (track.isEmpty()) Notice(stringResource(R.string.track_missing), null)
+        }
+        Column(
+            Modifier.weight(1.05f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
+            Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 8.dp)) {
+                Heading(format.title(walk.startedAt), size = 28.sp)
+                Quiet(format.day(walk.startedAt))
+            }
+            Stats(
+                format.distance(walk.distanceM), format.duration(walk.durationMs), format.climb(walk.climbM),
+                Modifier.padding(horizontal = 8.dp), 30.sp,
+            )
+            if (heightsKnown) {
+                HillProfile(points, position, { position = it }, Modifier.padding(horizontal = 8.dp))
+            } else if (track.isNotEmpty()) {
+                Quiet(stringResource(R.string.heights_missing), Modifier.padding(horizontal = 8.dp))
+            }
+            if (routeNote != null) Card(color = Yellow) { Text(format.highlight(routeNote), fontWeight = FontWeight.Bold) }
+            BigButton(stringResource(R.string.delete), { asking = true }, color = Red, outlined = true, height = 60.dp, size = 18.sp, icon = R.drawable.ic_trash)
+        }
+    }
+    if (asking) {
+        Question(
+            title = stringResource(R.string.delete_question),
+            yes = stringResource(R.string.delete_yes),
+            no = stringResource(R.string.delete_no),
+            onYes = { asking = false; onDelete() },
+            onNo = { asking = false },
+            yesColor = Red,
+        )
+    }
+}
+
+@Composable
+private fun BackButton(onClick: () -> Unit) {
+    Surface(
+        onClick, Modifier.statusBarsPadding().padding(16.dp), shape = RoundedCornerShape(16.dp),
+        color = Color.White, contentColor = Ink, shadowElevation = 3.dp,
+    ) {
+        Row(Modifier.padding(start = 10.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_back), null, Modifier.size(28.dp))
+            Strong(stringResource(R.string.back))
+        }
+    }
+}
+
+// ---------- All walks ----------
+
+@Composable
+fun WalksScreen(walks: List<WalkSummary>, onOpen: (Long) -> Unit, onAllOnMap: () -> Unit) {
+    val format = rememberFormat()
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { Heading(stringResource(R.string.tab_walks), Modifier.padding(horizontal = 8.dp)) }
+        if (walks.isEmpty()) {
+            item { Quiet(stringResource(R.string.no_walks), Modifier.padding(horizontal = 8.dp)) }
+        } else {
+            item { BigButton(stringResource(R.string.all_on_map), onAllOnMap, height = 64.dp, size = 20.sp, icon = R.drawable.ic_map) }
+        }
+        walks.groupBy { format.month(it.startedAt) }.forEach { (month, inMonth) ->
+            item(key = "$month") {
+                Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 10.dp)) {
+                    Strong(format.month(month), size = 22.sp)
+                    Quiet(stringResource(R.string.month_line, format.walkCount(inMonth.size), format.km(inMonth.sumOf { it.distanceM })))
+                }
+            }
+            items(inMonth, key = { it.id }) { WalkRowCard(it) { onOpen(it.id) } }
+        }
+    }
+}
+
+@Composable
+private fun WalkRowCard(walk: WalkSummary, onClick: () -> Unit) {
+    val format = rememberFormat()
+    Surface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White) {
+        Row(Modifier.padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Thumbnail(walk.line)
+            Column(Modifier.weight(1f)) {
+                Text(format.day(walk.startedAt), color = Muted, fontSize = 17.sp, maxLines = 1, autoSize = TextAutoSize.StepBased(12.sp, 17.sp))
+                StrongLine(format.title(walk.startedAt))
+                val distance = format.distance(walk.distanceM)
+                val time = format.duration(walk.durationMs)
+                Text("${distance.value} ${distance.unit}   ${time.value} ${time.unit}", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Thumbnail(line: List<LatLon>) {
+    Canvas(Modifier.size(84.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFDCE9D0)).padding(14.dp)) {
+        if (line.size < 2) return@Canvas
+        val narrow = cos(Math.toRadians(line[0].lat))
+        val west = line.minOf { it.lon }
+        val north = line.maxOf { it.lat }
+        val w = (line.maxOf { it.lon } - west) * narrow
+        val h = north - line.minOf { it.lat }
+        val scale = size.width / max(max(w, h), 1e-9)
+        val shift = Offset(((size.width - w * scale) / 2).toFloat(), ((size.height - h * scale) / 2).toFloat())
+        val path = Path().apply {
+            line.forEachIndexed { i, p ->
+                val x = ((p.lon - west) * narrow * scale).toFloat() + shift.x
+                val y = ((north - p.lat) * scale).toFloat() + shift.y
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+        }
+        drawPath(path, Ink, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, Yellow, style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+fun AllOnMapScreen(walks: List<WalkSummary>, onBack: () -> Unit) {
+    val tracks = remember(walks) { walks.map { it.line } }
+    Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+        WalkMap(tracks, null, Modifier.fillMaxSize())
+        BackButton(onBack)
+    }
+}
+
+// ---------- Progress ----------
+
+@Composable
+fun ProgressScreen(totalClimbM: Int, weeks: List<Int>, goal: Int, onGoal: (Int) -> Unit) {
+    val format = rememberFormat()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp),
+        Arrangement.spacedBy(14.dp),
+    ) {
+        Heading(stringResource(R.string.progress_title), Modifier.padding(horizontal = 8.dp))
+        Card {
+            Strong(stringResource(R.string.climbed_total, format.metres(totalClimbM)), size = 24.sp)
+            Spacer(Modifier.height(6.dp))
+            LandmarkChart(totalClimbM, landmarksAround(totalClimbM))
+            Spacer(Modifier.height(4.dp))
+            val next = nextLandmark(totalClimbM)
+            Text(
+                if (next == null) stringResource(R.string.all_landmarks)
+                else stringResource(R.string.next_landmark, format.the(next), format.metres(next.heightM - totalClimbM)),
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Card {
+            Strong(stringResource(R.string.walks_each_week))
+            Spacer(Modifier.height(10.dp))
+            WeekDots(weeks, goal)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                SquareButton(R.drawable.ic_minus, stringResource(R.string.goal_less), { onGoal(goal - 1) })
+                Strong(stringResource(R.string.goal, goal))
+                SquareButton(R.drawable.ic_plus, stringResource(R.string.goal_more), { onGoal(goal + 1) })
+            }
+        }
+        Text(stringResource(R.string.credits), Modifier.padding(horizontal = 8.dp), color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
+    }
+}
+
+// ---------- Bottom bar ----------
+
+enum class Tab(val route: String, val icon: Int, val label: Int) {
+    WALK("home", R.drawable.ic_walk, R.string.tab_walk),
+    WALKS("walks", R.drawable.ic_map, R.string.tab_walks),
+    PROGRESS("progress", R.drawable.ic_peak, R.string.tab_progress),
+}
+
+@Composable
+fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
+    Surface(color = Color.White) {
+        Row(
+            Modifier.fillMaxWidth().thinBorder().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            Tab.entries.forEach { tab ->
+                val selected = tab == current
+                Surface(
+                    selected = selected, onClick = { onSelect(tab) }, modifier = Modifier.weight(1f).semantics { role = Role.Tab },
+                    shape = RoundedCornerShape(16.dp), color = if (selected) Yellow else Color.Transparent,
+                    contentColor = if (selected) Ink else Muted,
+                ) {
+                    Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+                        Icon(painterResource(tab.icon), null, Modifier.size(28.dp))
+                        Text(
+                            stringResource(tab.label), fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            autoSize = TextAutoSize.StepBased(11.sp, 16.sp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TabScaffold(current: Tab, onSelect: (Tab) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().background(Ground)) {
+        Column(Modifier.weight(1f), content = content)
+        BottomBar(current, onSelect)
+    }
+}

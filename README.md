@@ -1,0 +1,60 @@
+# EasyWalk
+
+An Android app for recording walks and enjoying them afterwards. It is made for people who do not use
+many apps: one big button starts a walk, one big button ends it. English and German.
+
+**Install the current test version:** open
+[EasyWalk.apk](https://github.com/hofheinz/EasyWalk/releases/download/preview/EasyWalk.apk) on an Android
+phone (Android 8 or newer) and confirm that the browser may install apps.
+
+## What it does
+
+- Records the walk with the phone's GPS, also while the screen is off.
+- Shows the walk on a detailed map. Dragging along the hill profile moves a dot along the path.
+- Counts the metres climbed over all walks and compares them with real landmarks, from Cologne Cathedral
+  (157 m) to Mount Everest (8,849 m).
+- Shows a weekly goal as circles to fill. The user picks the goal, three walks to begin with.
+- Picks one thing to celebrate after each walk. It never says that a walk was shorter or slower than before.
+- Notices a forgotten recording, asks after 20 minutes without movement, and ends the walk after an hour.
+
+Walks are stored on the phone only. There is no account and no server.
+
+## Maps and elevation
+
+| Where | Map | Source |
+|---|---|---|
+| Germany | Official topographic map with contour lines, footpaths and farm tracks | [basemap.de](https://basemap.de) / BKG, CC BY 4.0 |
+| Switzerland | National map | [swisstopo](https://www.swisstopo.admin.ch) |
+| Elsewhere | OpenStreetMap with hill shading | [OpenFreeMap](https://openfreemap.org), © OpenStreetMap contributors |
+| Elevation, everywhere | Laser scans of the national mapping agencies: 1 m or finer in Germany, 2 m or finer in Switzerland, 30 m or finer elsewhere | [Mapterhorn](https://mapterhorn.com/attribution) |
+
+None of them needs a key. To show a map, the phone asks these servers for the tiles of that area. No walk
+is ever sent anywhere.
+
+Heights come from the elevation data and not from GPS, whose heights can be off by tens of metres.
+
+## Working on it
+
+Needs JDK 21 and the Android SDK.
+
+```
+./gradlew :app:assembleDebug                                      # build
+./gradlew :app:testDebugUnitTest -Proborazzi.test.record=true     # tests; pictures of all screens in app/build/screens
+```
+
+| Folder | Content |
+|---|---|
+| `core` | GPS filter, climb, goals and highlights. Plain Kotlin without Android |
+| `data` | Database and elevation tiles |
+| `record` | The recording service |
+| `ui` | Screens, charts and the map |
+
+Texts are in `app/src/main/res/values` (English) and `values-de` (German). The German texts avoid "ß" so
+that they suit Switzerland as well.
+
+Every push to `main` runs the tests, records a walk on an emulated phone and then replaces the test version
+above. Test versions are signed with a key that is public in this repository. A version for the Play Store
+needs its own private key and counts as a different app: walks recorded in the test version do not move over.
+
+The font is [Overpass](https://fonts.google.com/specimen/Overpass), under the
+[SIL Open Font License](licenses/Overpass-OFL.txt).

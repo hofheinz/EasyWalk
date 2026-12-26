@@ -1,0 +1,85 @@
+package io.github.hofheinz.easywalk.data
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+
+/** [endedAt] is null while the walk is being recorded. [climbM] is null until the heights are known. */
+@Entity(tableName = "walks")
+data class WalkRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val startedAt: Long,
+    val endedAt: Long? = null,
+    val distanceM: Double = 0.0,
+    val climbM: Int? = null,
+    /** Simplified path as an encoded polyline, for lists, overviews and comparing walks. */
+    val line: String = "",
+)
+
+@Entity(
+    tableName = "points",
+    foreignKeys = [ForeignKey(entity = WalkRow::class, parentColumns = ["id"], childColumns = ["walkId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("walkId")],
+)
+data class PointRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val walkId: Long,
+    val time: Long,
+    val lat: Double,
+    val lon: Double,
+    val height: Float? = null,
+)
+
+@Dao
+interface WalkDao {
+    @Query("SELECT * FROM walks WHERE endedAt IS NOT NULL ORDER BY startedAt DESC")
+    fun finished(): Flow<List<WalkRow>>
+
+    @Query("SELECT * FROM walks WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    suspend fun unfinished(): WalkRow?
+
+    @Query("SELECT * FROM walks WHERE id = :id")
+    suspend fun walk(id: Long): WalkRow?
+
+    @Query("SELECT id FROM walks WHERE endedAt IS NOT NULL AND climbM IS NULL ORDER BY startedAt DESC")
+    suspend fun withoutClimb(): List<Long>
+
+    @Insert
+    suspend fun insert(walk: WalkRow): Long
+
+    @Query("UPDATE walks SET endedAt = :endedAt, distanceM = :distanceM, climbM = :climbM, line = :line WHERE id = :id")
+    suspend fun finish(id: Long, endedAt: Long, distanceM: Double, climbM: Int?, line: String)
+
+    @Query("UPDATE walks SET climbM = :climbM WHERE id = :id")
+    suspend fun setClimb(id: Long, climbM: Int)
+
+    @Query("DELETE FROM walks WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM points WHERE walkId = :walkId ORDER BY id")
+    suspend fun points(walkId: Long): List<PointRow>
+
+    @Query("SELECT * FROM points WHERE walkId = :walkId ORDER BY id")
+    fun pointsFlow(walkId: Long): Flow<List<PointRow>>
+
+    @Insert
+    suspend fun insert(point: PointRow): Long
+
+    @Query("UPDATE points SET height = :height WHERE id = :id")
+    suspend fun setHeight(id: Long, height: Float)
+
+    @Query("DELETE FROM points WHERE walkId = :walkId AND time > :time")
+    suspend fun deletePointsAfter(walkId: Long, time: Long)
+}
+
+@Database(entities = [WalkRow::class, PointRow::class], version = 1)
+abstract class WalkDb : RoomDatabase() {
+    abstract fun walks(): WalkDao
+}
