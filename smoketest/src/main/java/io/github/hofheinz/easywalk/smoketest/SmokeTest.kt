@@ -131,10 +131,7 @@ class SmokeTest {
 
     @Test
     fun recordAWalkAndLookAtIt() {
-        context.startActivity(
-            context.packageManager.getLaunchIntentForPackage(APP)!!
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-        )
+        openApp()
         find(By.text("Bereit für einen Spaziergang?"), seconds = 40)
         picture("1-start")
         find(By.desc("Spaziergang aufzeichnen")).click()
@@ -161,6 +158,10 @@ class SmokeTest {
         find(By.text("Spaziergang läuft"))
         Thread.sleep(5_000)
         picture("4-after-pocket")
+        // On longer walks Android closes the screen, but not the recording. The app then opens in the middle of a walk.
+        openApp()
+        Thread.sleep(3_000)
+        find(By.text("Spaziergang läuft"))
 
         find(By.text("Beenden")).click()
         find(By.text("Ja, beenden")).click()
@@ -192,6 +193,12 @@ class SmokeTest {
         walkWithoutInternet()
         addTheBeginning()
     }
+
+    /** Always with a new screen, even if there is one already. */
+    private fun openApp() = context.startActivity(
+        context.packageManager.getLaunchIntentForPackage(APP)!!
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+    )
 
     private fun saveTheMap() {
         find(By.text("Meine Wege")).click()

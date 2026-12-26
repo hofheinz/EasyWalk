@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun EasyWalk(app: EasyWalkApp) {
+internal fun EasyWalk(app: EasyWalkApp) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
@@ -86,6 +86,9 @@ private fun EasyWalk(app: EasyWalkApp) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var finishedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var addingBeginning by rememberSaveable { mutableStateOf(false) }
+    // Where to go after a finished walk. The pages may not exist yet: if Android closed the screen during the
+    // walk, the app has opened with the recording and has not come to the NavHost below.
+    var next by rememberSaveable { mutableStateOf<String?>(null) }
     val connection by rememberConnection()
     val saved by app.savedMaps.areas.collectAsStateWithLifecycle()
     val nav = rememberNavController()
@@ -139,20 +142,19 @@ private fun EasyWalk(app: EasyWalkApp) {
         return
     }
     if (finished != null) {
-        val done = {
+        val leaveTo = { route: String ->
             finishedId = null
-            nav.popBackStack(Tab.WALK.route, false)
-            Unit
+            next = route
         }
-        BackHandler(onBack = done)
+        BackHandler { leaveTo(Tab.WALK.route) }
         FinishedScreen(
             walk = finished,
             highlight = remember(finished, all, goal) { highlightFor(finished, all, goal, zone) },
             walksThisWeek = thisWeek,
             goal = goal,
-            onMap = { done(); nav.navigate("walk/${finished.id}") },
+            onMap = { leaveTo("walk/${finished.id}") },
             onBeginning = { addingBeginning = true },
-            onDone = done,
+            onDone = { leaveTo(Tab.WALK.route) },
         )
         return
     }
@@ -203,6 +205,12 @@ private fun EasyWalk(app: EasyWalkApp) {
             val id = entry.arguments?.getLong("id") ?: return@composable
             all.find { it.id == id }?.let { Beginning(app, it) { nav.popBackStack() } }
         }
+    }
+    LaunchedEffect(next) {
+        val route = next ?: return@LaunchedEffect
+        nav.popBackStack(Tab.WALK.route, false)
+        if (route != Tab.WALK.route) nav.navigate(route)
+        next = null
     }
 }
 

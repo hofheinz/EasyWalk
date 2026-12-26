@@ -139,6 +139,9 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     fun walk() = shoot("4-walk") { WalkScreen(walks[0], points, Highlight.RouteAgain(5, 4), {}, {}, {}) }
 
     @Test
+    fun walkWithoutGps() = shoot("4b-walk-without-gps") { WalkScreen(walks[0].copy(line = emptyList(), climbM = null), emptyList(), null, {}, {}, {}) }
+
+    @Test
     fun walks() = shoot("5-walks") { TabScaffold(Tab.WALKS, {}) { WalksScreen(walks, {}, {}, {}) } }
 
     @Test

@@ -293,7 +293,8 @@ fun WalkScreen(
             }
             WalkMap(content.copy(marker = if (heightsKnown) track.getOrNull(position) else null), Modifier.fillMaxSize())
             BackButton(onBack)
-            if (track.isEmpty()) Notice(stringResource(R.string.track_missing), null)
+            // Below the back button, which could not be tapped otherwise.
+            if (track.isEmpty()) Box(Modifier.statusBarsPadding().padding(top = 72.dp)) { Notice(stringResource(R.string.track_missing)) }
         }
         Column(
             Modifier.weight(1.05f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
