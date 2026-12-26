@@ -74,9 +74,10 @@ Needs JDK 21 and the Android SDK.
 Texts are in `app/src/main/res/values` (English) and `values-de` (German). The German texts avoid "ß" so
 that they suit Switzerland as well.
 
-Every push to `main` runs the tests, records walks on an emulated phone with and without internet, and then replaces the test version
-above. Test versions are signed with a key that is public in this repository. A version for the Play Store
-needs its own private key and counts as a different app: walks recorded in the test version do not move over.
+Every push to `main` runs the tests, records walks on an emulated phone with and without internet, and then replaces
+the test version above. To hand the current test version to testers, open *Actions → Release → Run workflow* on
+GitHub. Test versions are signed with a key that is public in this repository. A version for the Play Store needs its
+own private key and counts as a different app: walks recorded in the test version do not move over.
 
 The font is [Overpass](https://fonts.google.com/specimen/Overpass), under the
 [SIL Open Font License](licenses/Overpass-OFL.txt).
