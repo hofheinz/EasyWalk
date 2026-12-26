@@ -111,7 +111,11 @@ interface WalkDao {
     }
 }
 
-@Database(entities = [WalkRow::class, PointRow::class], version = 3, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)])
+@Database(
+    entities = [WalkRow::class, PointRow::class, FactRow::class, MedalRow::class], version = 4,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)],
+)
 abstract class WalkDb : RoomDatabase() {
     abstract fun walks(): WalkDao
+    abstract fun rewards(): RewardDao
 }

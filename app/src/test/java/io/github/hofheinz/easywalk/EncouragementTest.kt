@@ -4,23 +4,29 @@ import io.github.hofheinz.easywalk.core.Fact
 import io.github.hofheinz.easywalk.core.Feeling
 import io.github.hofheinz.easywalk.core.FeelingRecord
 import io.github.hofheinz.easywalk.core.Highlight
+import io.github.hofheinz.easywalk.core.Medal
 import io.github.hofheinz.easywalk.core.Praise
+import io.github.hofheinz.easywalk.core.ShownFact
 import io.github.hofheinz.easywalk.core.WalkSummary
 import io.github.hofheinz.easywalk.core.Weeks
-import io.github.hofheinz.easywalk.core.factFor
+import io.github.hofheinz.easywalk.core.earnedMedals
+import io.github.hofheinz.easywalk.core.encouragementFor
 import io.github.hofheinz.easywalk.core.feelingRecord
 import io.github.hofheinz.easywalk.core.highlightFor
+import io.github.hofheinz.easywalk.core.nextFact
 import io.github.hofheinz.easywalk.core.oftenWorse
 import io.github.hofheinz.easywalk.core.praiseFor
 import io.github.hofheinz.easywalk.core.weeksFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.random.Random
 
 class EncouragementTest {
     private val zone = ZoneId.of("Europe/Berlin")
@@ -101,24 +107,46 @@ class EncouragementTest {
         assertFalse(oftenWorse(often[2], often))
     }
 
+    private fun factsFor(walks: List<WalkSummary>): List<Fact> =
+        walks.fold(emptyList()) { shown, walk -> shown + nextFact(walk, shown, zone, Random(7))!! }
+
     @Test
-    fun `facts take turns and fit the walk`() {
+    fun `every fact is new until all were shown`() {
         val start = LocalDateTime.parse("2027-01-01T10:00")
-        val walks = (0 until 60).map { walk(start.plusDays(it * 2L).toString(), minutes = if (it % 2 == 0) 20 else 45, climb = 10) }
-        val facts = walks.map { factFor(it, walks, zone)!! }
-        walks.zip(facts).forEach { (w, f) -> assertTrue("$f after $w", f.fits(w, zone)) }
-        facts.windowed(8).forEach { assertEquals("no repetition within eight walks: $it", 8, it.toSet().size) }
-        assertTrue("nothing about birdsong in winter", facts.take(29).none { it == Fact.BIRDS })
-        assertTrue("no downhill without a hill", facts.none { it == Fact.DOWNHILL })
-        assertEquals("the same fact when looking again", facts[20], factFor(walks[20], walks.take(21), zone))
-        assertNull("nothing after a recording by mistake", factFor(walk("2027-05-01T10:00", minutes = 2), walks, zone))
+        val walks = (0 until 80).map { walk(start.plusDays(it * 2L).toString(), minutes = if (it % 2 == 0) 20 else 45, climb = 10) }
+        val facts = factsFor(walks)
+        assertEquals(Fact.entries.toSet(), facts.take(Fact.entries.size).toSet())
+        assertTrue("birdsong waits for spring", walks[facts.indexOf(Fact.BIRDS)].startedAt >= time("2027-03-01T00:00"))
+        // After that, any that fits, but not the same again right away.
+        walks.zip(facts).drop(Fact.entries.size).forEach { (w, f) -> assertTrue("$f after $w", f.fits(w, zone)) }
+        facts.windowed(10).forEach { assertEquals("no repetition within ten walks: $it", 10, it.toSet().size) }
     }
 
     @Test
-    fun `every fact is shown to someone`() {
-        val walks = (0 until 400).map { i ->
-            walk(LocalDateTime.parse("2027-01-01T07:00").plusDays(i.toLong()).plusHours(i % 13L).toString(), minutes = 10 + i % 60, climb = i % 90)
-        }
-        assertEquals(Fact.entries.toSet(), walks.map { factFor(it, walks, zone) }.toSet())
+    fun `there is always a fact, except after a recording by mistake`() {
+        assertNull(nextFact(walk("2027-05-01T10:00", minutes = 2), emptyList(), zone))
+        val shown = Fact.entries.toList()
+        for (hour in 0..23) for (minutes in listOf(5, 200)) assertNotNull(nextFact(walk("2027-08-01T%02d:00".format(hour), minutes, climb = null), shown, zone))
+    }
+
+    /** The first versions did not store what they had shown. The collection has to start with the same facts. */
+    @Test
+    fun `earlier facts are found again`() {
+        val start = LocalDateTime.parse("2026-12-20T10:00")
+        val walks = (0 until 12).map { walk(start.plusDays(it * 3L).plusHours(it % 4L).toString(), minutes = 15 + 7 * it) }
+        val before = mutableListOf<Fact>()
+        for (w in walks) before += Fact.entries.take(21).first { it.fits(w, zone) && it !in before }
+        assertEquals(before, factsFor(walks))
+    }
+
+    @Test
+    fun `the page after a walk shows what belongs to this walk`() {
+        val walks = listOf(walk("2027-04-06T10:00", 25), walk("2027-04-07T10:00", 95))
+        val facts = walks.mapIndexed { i, w -> ShownFact(Fact.entries[i], w.id, w.endedAt) }
+        val shown = encouragementFor(walks[1], walks, facts, earnedMedals(walks, facts, 60, zone), 60, zone)
+        assertEquals(Fact.entries[1], shown.fact)
+        assertEquals(2, shown.collected)
+        assertEquals("three stars at once are shown as one medal", 3, shown.medals.single { it.medal == Medal.LONG_BREATH }.level)
+        assertTrue(shown.medals.none { it.medal == Medal.FIRST_STEP })
     }
 }

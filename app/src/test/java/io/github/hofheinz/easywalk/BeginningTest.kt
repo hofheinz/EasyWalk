@@ -7,11 +7,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.hofheinz.easywalk.core.Feeling
 import io.github.hofheinz.easywalk.core.LatLon
+import io.github.hofheinz.easywalk.core.Medal
 import io.github.hofheinz.easywalk.core.WalkSummary
 import io.github.hofheinz.easywalk.core.cornersOf
 import io.github.hofheinz.easywalk.core.distanceM
 import io.github.hofheinz.easywalk.core.routeHighlight
 import io.github.hofheinz.easywalk.data.HeightSource
+import io.github.hofheinz.easywalk.data.Rewards
 import io.github.hofheinz.easywalk.data.WalkDb
 import io.github.hofheinz.easywalk.data.WalkRepository
 import io.github.hofheinz.easywalk.record.Recorder
@@ -121,6 +123,9 @@ class BeginningTest {
     @Test
     fun opensTheDatabaseOfTheSecondVersion() = opensDatabase(2, "7, 1000, 601000, 834.5, 12, '', 0", ", 0")
 
+    @Test
+    fun opensTheDatabaseOfTheThirdVersion() = opensDatabase(3, "7, 1000, 601000, 834.5, 12, '', 0, NULL", ", 0")
+
     private fun opensDatabase(version: Int, walkRow: String, pointEnd: String) = runBlocking {
         val schema = JSONObject(File("schemas/io.github.hofheinz.easywalk.data.WalkDb/$version.json").readText()).getJSONObject("database")
         val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
@@ -151,6 +156,11 @@ class BeginningTest {
         repository.setBeginning(7, corners)
         assertEquals("a new beginning keeps the answer", Feeling.BETTER, repository.walks.first().single().feeling)
         assertTrue(repository.track(7).first().any { it.added })
+        // The walk from the old version gets its fact and its medals.
+        val rewards = Rewards(updated.rewards(), repository.walks, { 60 })
+        rewards.update(repository.walks.first())
+        assertEquals(7L, rewards.facts.first().single().walkId)
+        assertTrue(Medal.FIRST_STEP in rewards.medals.first().map { it.medal })
         updated.close()
     }
 

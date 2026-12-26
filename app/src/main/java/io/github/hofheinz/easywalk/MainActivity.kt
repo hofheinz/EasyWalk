@@ -40,12 +40,16 @@ import androidx.navigation.navArgument
 import io.github.hofheinz.easywalk.core.Area
 import io.github.hofheinz.easywalk.core.Hills
 import io.github.hofheinz.easywalk.core.LatLon
+import io.github.hofheinz.easywalk.core.MedalState
 import io.github.hofheinz.easywalk.core.TrackPoint
 import io.github.hofheinz.easywalk.core.WalkSummary
 import io.github.hofheinz.easywalk.core.encouragementFor
 import io.github.hofheinz.easywalk.core.feelingRecord
+import io.github.hofheinz.easywalk.core.medalStates
 import io.github.hofheinz.easywalk.core.minutesPerWeek
 import io.github.hofheinz.easywalk.core.routeHighlight
+import io.github.hofheinz.easywalk.core.suggestedMedal
+import io.github.hofheinz.easywalk.core.usualMinutes
 import io.github.hofheinz.easywalk.core.weeksFor
 import io.github.hofheinz.easywalk.record.RecordingService
 import io.github.hofheinz.easywalk.ui.AREA_SIDE_M
@@ -53,8 +57,12 @@ import io.github.hofheinz.easywalk.ui.AllOnMapScreen
 import io.github.hofheinz.easywalk.ui.BeginningScreen
 import io.github.hofheinz.easywalk.ui.Connection
 import io.github.hofheinz.easywalk.ui.EasyWalkTheme
+import io.github.hofheinz.easywalk.ui.FactScreen
+import io.github.hofheinz.easywalk.ui.FactsScreen
 import io.github.hofheinz.easywalk.ui.FinishedScreen
 import io.github.hofheinz.easywalk.ui.HomeScreen
+import io.github.hofheinz.easywalk.ui.MedalScreen
+import io.github.hofheinz.easywalk.ui.MedalsScreen
 import io.github.hofheinz.easywalk.ui.ProgressScreen
 import io.github.hofheinz.easywalk.ui.Question
 import io.github.hofheinz.easywalk.ui.RecordingScreen
@@ -69,6 +77,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,6 +103,8 @@ internal fun EasyWalk(app: EasyWalkApp) {
     // Where to go after a finished walk. The pages may not exist yet: if Android closed the screen during the
     // walk, the app has opened with the recording and has not come to the NavHost below.
     var next by rememberSaveable { mutableStateOf<String?>(null) }
+    val facts by app.rewards.facts.collectAsStateWithLifecycle(emptyList())
+    val medals by app.rewards.medals.collectAsStateWithLifecycle(emptyList())
     val connection by rememberConnection()
     val saved by app.savedMaps.areas.collectAsStateWithLifecycle()
     val nav = rememberNavController()
@@ -120,6 +132,11 @@ internal fun EasyWalk(app: EasyWalkApp) {
     val finished = finishedId?.let { id -> all.find { it.id == id } }
     val thisWeek = minutesPerWeek(all, now, zone, 1).single()
     val totalClimb = all.sumOf { it.climbM ?: 0 }
+
+    val today = now / DAY_MS
+    val medalStates by produceState(emptyList<MedalState>(), all, facts, medals, goal, today) {
+        value = withContext(Dispatchers.Default) { medalStates(all, facts, medals, goal, now, zone) }
+    }
 
     if (current != null) {
         LaunchedEffect(Unit) { app.savedMaps.load() }
@@ -155,7 +172,7 @@ internal fun EasyWalk(app: EasyWalkApp) {
         FinishedScreen(
             walk = finished,
             hills = remember(points) { Hills.of(points) },
-            encouragement = remember(finished, all, goal) { encouragementFor(finished, all, goal, zone) },
+            encouragement = remember(finished, all, facts, medals, goal) { encouragementFor(finished, all, facts, medals, goal, zone) },
             minutesThisWeek = thisWeek,
             goal = goal,
             onFeeling = { app.scope.launch { app.repository.setFeeling(finished.id, it) } },
@@ -165,6 +182,7 @@ internal fun EasyWalk(app: EasyWalkApp) {
         )
         return
     }
+    val collected = remember(facts) { facts.map { it.fact }.distinct().reversed() }
     NavHost(
         nav, Tab.WALK.route,
         enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
@@ -182,7 +200,23 @@ internal fun EasyWalk(app: EasyWalkApp) {
             TabScaffold(Tab.WALKS, select) { WalksScreen(all, { nav.navigate("walk/$it") }, { nav.navigate("map") }, { nav.navigate("save") }) }
         }
         composable(Tab.PROGRESS.route) {
-            TabScaffold(Tab.PROGRESS, select) { ProgressScreen(totalClimb, minutesPerWeek(all, now, zone, 6), weeksFor(all, now, zone), feelingRecord(all), goal, app.goal::set) }
+            TabScaffold(Tab.PROGRESS, select) {
+                ProgressScreen(
+                    totalClimb, minutesPerWeek(all, now, zone, 6), weeksFor(all, now, zone), feelingRecord(all), goal,
+                    medalStates, remember(medalStates) { suggestedMedal(medalStates, all, now, zone) }, collected.size,
+                    app.goal::set, { nav.navigate("medals") }, { nav.navigate("facts") },
+                )
+            }
+        }
+        composable("medals") { MedalsScreen(medalStates, { nav.navigate("medal/${it.name}") }) { nav.popBackStack() } }
+        composable("medal/{name}") { entry ->
+            val state = medalStates.find { it.medal.name == entry.arguments?.getString("name") }
+            if (state != null) MedalScreen(state, goal, remember(all) { usualMinutes(all) }) { nav.popBackStack() }
+        }
+        composable("facts") { FactsScreen(collected, { nav.navigate("fact/${it.name}") }) { nav.popBackStack() } }
+        composable("fact/{name}") { entry ->
+            val fact = collected.find { it.name == entry.arguments?.getString("name") }
+            if (fact != null) FactScreen(fact) { nav.popBackStack() }
         }
         composable("map") { AllOnMapScreen(all) { nav.popBackStack() } }
         composable("save") {
@@ -220,6 +254,8 @@ internal fun EasyWalk(app: EasyWalkApp) {
         next = null
     }
 }
+
+private const val DAY_MS = 24 * 60 * 60_000L
 
 @Composable
 private fun WalkDetails(

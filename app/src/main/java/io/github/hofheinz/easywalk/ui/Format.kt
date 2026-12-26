@@ -2,9 +2,9 @@ package io.github.hofheinz.easywalk.ui
 
 import android.content.Context
 import io.github.hofheinz.easywalk.R
-import io.github.hofheinz.easywalk.core.Fact
 import io.github.hofheinz.easywalk.core.Highlight
 import io.github.hofheinz.easywalk.core.Landmark
+import io.github.hofheinz.easywalk.core.Medal
 import io.github.hofheinz.easywalk.core.Praise
 import io.github.hofheinz.easywalk.core.Weeks
 import java.text.NumberFormat
@@ -68,6 +68,11 @@ class Format(private val context: Context, val zone: ZoneId = ZoneId.systemDefau
 
     fun day(time: Long): String =
         DateTimeFormatter.ofPattern(if (locale.language == "de") "EEEE, d. MMMM" else "EEEE d MMMM", locale)
+            .format(Instant.ofEpochMilli(time).atZone(zone))
+
+    /** A day with its year. */
+    fun date(time: Long): String =
+        DateTimeFormatter.ofPattern(if (locale.language == "de") "d. MMMM yyyy" else "d MMMM yyyy", locale)
             .format(Instant.ofEpochMilli(time).atZone(zone))
 
     /** The time of day, such as "um 10:32 Uhr". */
@@ -171,28 +176,6 @@ class Format(private val context: Context, val zone: ZoneId = ZoneId.systemDefau
         is Weeks.InTotal -> context.getString(R.string.weeks_in_total, w.weeks)
     }
 
-    /** What research says, for a walk of [minutes]. */
-    fun fact(fact: Fact, minutes: Int): String = when (fact) {
-        Fact.IN_ONE_GO -> context.getString(R.string.fact_in_one_go)
-        Fact.MOOD -> context.getString(R.string.fact_mood)
-        Fact.WHO_MINUTES -> context.getString(R.string.fact_who_minutes, minutes)
-        Fact.AFTER_A_MEAL -> context.getString(R.string.fact_after_a_meal)
-        Fact.CALVES -> context.getString(R.string.fact_calves)
-        Fact.DAYLIGHT -> context.getString(R.string.fact_daylight)
-        Fact.MEMORY -> context.getString(R.string.fact_memory)
-        Fact.BIRDS -> context.getString(R.string.fact_birds)
-        Fact.KNEES -> context.getString(R.string.fact_knees)
-        Fact.A_LITTLE_MORE -> context.getString(R.string.fact_a_little_more)
-        Fact.DOWNHILL -> context.getString(R.string.fact_downhill)
-        Fact.BACK -> context.getString(R.string.fact_back)
-        Fact.IDEAS -> context.getString(R.string.fact_ideas)
-        Fact.ONE_OR_TWO_DAYS -> context.getString(R.string.fact_one_or_two_days)
-        Fact.BLOOD_PRESSURE -> context.getString(R.string.fact_blood_pressure)
-        Fact.AMAZEMENT -> context.getString(R.string.fact_amazement)
-        Fact.SLEEP -> context.getString(R.string.fact_sleep)
-        Fact.TALKING -> context.getString(R.string.fact_talking)
-        Fact.FOREST -> context.getString(R.string.fact_forest)
-        Fact.TOGETHER -> context.getString(R.string.fact_together)
-        Fact.TWO_HOURS -> context.getString(R.string.fact_two_hours)
-    }
+    /** What a star of a medal is for. */
+    fun medalTask(medal: Medal, level: Int): String = medal.levels[level - 1].let { context.resources.getQuantityString(medal.text.task, it, it) }
 }

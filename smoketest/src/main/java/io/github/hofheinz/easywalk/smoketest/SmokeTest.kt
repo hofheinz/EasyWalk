@@ -179,7 +179,10 @@ class SmokeTest {
         Thread.sleep(1_000)
         picture("5-finished")
         assertTrue("the climb must be known", !device.hasObject(By.textStartsWith("–")))
-        find(By.text("Besser")).click()
+        // Medals for the first walk and for half an hour come before the question.
+        find(By.text("Aller Anfang"))
+        find(By.text("Langer Atem"))
+        scrollTo(By.text("Besser")).click()
         find(By.text("Schön!"))
         Thread.sleep(1_000)
         picture("5b-feeling")
@@ -206,6 +209,7 @@ class SmokeTest {
         find(By.text("Erfolge")).click()
         find(By.text("Meine Erfolge"))
         picture("9-progress")
+        lookAtMedalsAndFacts()
 
         saveTheMap()
         internet(false)
@@ -268,6 +272,42 @@ class SmokeTest {
     }
 
     /** On the Wasserkuppe, four kilometres away from the first walk. Its map can only come from the saved area. */
+    private fun lookAtMedalsAndFacts() {
+        scrollTo(By.text("Alle Medaillen ansehen")).click()
+        find(By.text("Deine Medaillen"))
+        Thread.sleep(1_000)
+        picture("9b-medals")
+        find(By.text("Langer Atem")).click()
+        find(By.text("30\u00A0Minuten am Stück unterwegs sein"))
+        Thread.sleep(1_000)
+        picture("9c-medal")
+        find(By.text("Zurück")).click()
+        find(By.text("Deine Medaillen"))
+        find(By.text("Zurück")).click()
+        find(By.text("Erfolge"))
+        scrollTo(By.text("Alles nachlesen")).click()
+        find(By.text("1 von 50 gesammelt"))
+        picture("9d-facts")
+        find(By.text("Mehr dazu")).click()
+        find(By.text("Woher wissen wir das?"))
+        Thread.sleep(1_000)
+        picture("9e-fact")
+        find(By.text("Zurück")).click()
+        find(By.text("Mehr dazu"))
+        find(By.text("Zurück")).click()
+        find(By.text("Erfolge"))
+    }
+
+    private fun scrollTo(selector: BySelector): UiObject2 {
+        repeat(8) {
+            device.wait(Until.findObject(selector), 1_500L)?.let { return it }
+            val x = device.displayWidth / 2
+            device.swipe(x, device.displayHeight * 6 / 10, x, device.displayHeight * 4 / 10, 40)
+            Thread.sleep(700)
+        }
+        return find(selector)
+    }
+
     private fun walkWithoutInternet() {
         find(By.text("Los")).click()
         find(By.desc("Spaziergang aufzeichnen")).click()

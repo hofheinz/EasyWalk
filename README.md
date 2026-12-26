@@ -31,11 +31,16 @@ The newest state of the main branch, which may have rough edges, is in the
 - Counts weeks and not days ("In 9 of the last 10 weeks"), does not point out a missed week, and welcomes people back
   after a break.
 - Asks after a walk how the user feels, for one optional tap, and later shows how often walking helped.
-- Tells one thing that research says about walking, if it fits the walk. All sentences and their sources are in
+- Tells one new thing that research says about walking after each walk. There are 50 of them. Those that were shown can be
+  read again under *Progress*, together with their background and source. All of them are in
   [docs/good-to-know.md](docs/good-to-know.md). **A doctor has not checked them yet.**
+- Gives medals with up to three stars, such as *Lucky Streak* or *Home Turf*. They reward going out, variety and curiosity,
+  and never speed. Some are measured by the person's own usual walk or own weekly goal, so that they suit everybody. A star
+  that was earned stays, and a series that has ended is not mentioned. The rules are in
+  [Medals.kt](app/src/main/java/io/github/hofheinz/easywalk/core/Medals.kt).
 - Notices a forgotten recording, asks after 20 minutes without movement, and ends the walk after an hour.
 
-Walks and answers are stored on the phone. There is no account and no server. If the user has switched on Android's own
+Walks, answers, medals and collected cards are stored on the phone. There is no account and no server. If the user has switched on Android's own
 backup, they are part of it, so that they move to a new phone.
 
 ## Maps and elevation
@@ -67,8 +72,8 @@ Needs JDK 21 and the Android SDK.
 
 | Folder | Content |
 |---|---|
-| `app/…/core` | GPS filter, climb, goals, highlights and encouragement. Plain Kotlin without Android |
-| `app/…/data` | Database, elevation tiles, map addresses and stored areas |
+| `app/…/core` | GPS filter, climb, goals, highlights, medals and encouragement. Plain Kotlin without Android |
+| `app/…/data` | Database, collected cards and medals, elevation tiles, map addresses and stored areas |
 | `app/…/record` | The recording service |
 | `app/…/ui` | Screens, charts and the map |
 | `smoketest` | A walk recorded on an emulated phone, as a separate program |

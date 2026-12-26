@@ -73,12 +73,14 @@ import androidx.core.view.WindowCompat
 import io.github.hofheinz.easywalk.R
 import io.github.hofheinz.easywalk.WeeklyGoal
 import io.github.hofheinz.easywalk.core.Encouragement
+import io.github.hofheinz.easywalk.core.Fact
 import io.github.hofheinz.easywalk.core.Feeling
 import io.github.hofheinz.easywalk.core.FeelingRecord
 import io.github.hofheinz.easywalk.core.Highlight
 import io.github.hofheinz.easywalk.core.Hills
 import io.github.hofheinz.easywalk.core.LatLon
 import io.github.hofheinz.easywalk.core.TrackPoint
+import io.github.hofheinz.easywalk.core.MedalState
 import io.github.hofheinz.easywalk.core.WalkSummary
 import io.github.hofheinz.easywalk.core.Weeks
 import io.github.hofheinz.easywalk.core.landmarksAround
@@ -261,6 +263,7 @@ fun FinishedScreen(
                 if (walk.climbM == null && walk.distanceM > 0) {
                     Quiet(stringResource(R.string.heights_missing), Modifier.padding(horizontal = 8.dp))
                 }
+                if (encouragement.medals.isNotEmpty()) NewMedals(encouragement.medals)
                 // After the answer, the reply and the fact should both be visible, also with large text.
                 val reply = remember { BringIntoViewRequester() }
                 val fact = remember { BringIntoViewRequester() }
@@ -274,7 +277,9 @@ fun FinishedScreen(
                 if (encouragement.fact != null && walk.feeling != Feeling.WORSE) {
                     Card(Modifier.bringIntoViewRequester(fact)) {
                         Strong(stringResource(R.string.good_to_know))
-                        Text(format.fact(encouragement.fact, (walk.durationMs / 60_000).toInt()))
+                        Text(stringResource(encouragement.fact.text.text))
+                        Spacer(Modifier.height(4.dp))
+                        Quiet(stringResource(R.string.facts_count, encouragement.collected, Fact.entries.size))
                     }
                 }
                 WeekCard(minutesThisWeek, goal)
@@ -580,7 +585,19 @@ fun AllOnMapScreen(walks: List<WalkSummary>, onBack: () -> Unit) {
 // ---------- Progress ----------
 
 @Composable
-fun ProgressScreen(totalClimbM: Int, weeks: List<Int>, regular: Weeks?, record: FeelingRecord, goal: Int, onGoal: (Int) -> Unit) {
+fun ProgressScreen(
+    totalClimbM: Int,
+    weeks: List<Int>,
+    regular: Weeks?,
+    record: FeelingRecord,
+    goal: Int,
+    medals: List<MedalState>,
+    nextMedal: MedalState?,
+    factsCollected: Int,
+    onGoal: (Int) -> Unit,
+    onMedals: () -> Unit,
+    onFacts: () -> Unit,
+) {
     val format = rememberFormat()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp),
@@ -599,6 +616,7 @@ fun ProgressScreen(totalClimbM: Int, weeks: List<Int>, regular: Weeks?, record: 
                 fontWeight = FontWeight.Bold,
             )
         }
+        MedalCard(medals, nextMedal, onMedals)
         Card {
             Strong(stringResource(R.string.hours_each_week))
             regular?.let { Text(format.weeks(it)) }
@@ -611,6 +629,7 @@ fun ProgressScreen(totalClimbM: Int, weeks: List<Int>, regular: Weeks?, record: 
                 SquareButton(R.drawable.ic_plus, stringResource(R.string.goal_more), { onGoal(goal + WeeklyGoal.STEP) })
             }
         }
+        FactsCard(factsCollected, onFacts)
         if (record.encouraging) {
             Card {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {

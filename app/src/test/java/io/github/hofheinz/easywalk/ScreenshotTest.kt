@@ -23,8 +23,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.hofheinz.easywalk.core.Area
+import io.github.hofheinz.easywalk.core.EarnedMedal
 import io.github.hofheinz.easywalk.core.Encouragement
 import io.github.hofheinz.easywalk.core.Fact
 import io.github.hofheinz.easywalk.core.Feeling
@@ -33,18 +35,25 @@ import io.github.hofheinz.easywalk.core.Highlight
 import io.github.hofheinz.easywalk.core.Hills
 import io.github.hofheinz.easywalk.core.Landmark
 import io.github.hofheinz.easywalk.core.LatLon
+import io.github.hofheinz.easywalk.core.Medal
+import io.github.hofheinz.easywalk.core.MedalState
 import io.github.hofheinz.easywalk.core.Praise
 import io.github.hofheinz.easywalk.core.TrackPoint
 import io.github.hofheinz.easywalk.core.WalkSummary
 import io.github.hofheinz.easywalk.core.Weeks
+import io.github.hofheinz.easywalk.core.medalStates
 import io.github.hofheinz.easywalk.data.SavedArea
 import io.github.hofheinz.easywalk.record.Recording
 import io.github.hofheinz.easywalk.ui.BeginningScreen
 import io.github.hofheinz.easywalk.ui.Connection
 import io.github.hofheinz.easywalk.ui.EasyWalkTheme
+import io.github.hofheinz.easywalk.ui.FactScreen
+import io.github.hofheinz.easywalk.ui.FactsScreen
 import io.github.hofheinz.easywalk.ui.FinishedScreen
 import io.github.hofheinz.easywalk.ui.HomeScreen
 import io.github.hofheinz.easywalk.ui.LocalMapStandIn
+import io.github.hofheinz.easywalk.ui.MedalScreen
+import io.github.hofheinz.easywalk.ui.MedalsScreen
 import io.github.hofheinz.easywalk.ui.ProgressScreen
 import io.github.hofheinz.easywalk.ui.RecordingScreen
 import io.github.hofheinz.easywalk.ui.SaveMapScreen
@@ -62,28 +71,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDateTime
 import java.time.ZoneId
 
+/** Three classes, so that they can run at the same time. */
+class EnglishScreensTest : ScreenshotTest("en", "en-rGB-w400dp-h860dp-xhdpi", 1f)
+class GermanScreensTest : ScreenshotTest("de", "de-rDE-w400dp-h860dp-xhdpi", 1f)
+class SmallScreensTest : ScreenshotTest("de-large", "de-rDE-w360dp-h640dp-xhdpi", 1.3f)
+
 /** Draws every screen in both languages, also on a small phone with large text. Pictures go to app/build/screens. */
-@RunWith(ParameterizedRobolectricTestRunner::class)
+@RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = android.app.Application::class)
-class ScreenshotTest(private val name: String, private val qualifiers: String, private val fontScale: Float) {
-    companion object {
-        @JvmStatic
-        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun variants() = listOf(
-            arrayOf<Any>("en", "en-rGB-w400dp-h860dp-xhdpi", 1f),
-            arrayOf<Any>("de", "de-rDE-w400dp-h860dp-xhdpi", 1f),
-            arrayOf<Any>("de-large", "de-rDE-w360dp-h640dp-xhdpi", 1.3f),
-        )
-    }
-
+abstract class ScreenshotTest(private val name: String, private val qualifiers: String, private val fontScale: Float) {
     @get:Rule
     val compose = createComposeRule()
 
@@ -239,10 +242,11 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
 
     private fun finishedScreen(
         feeling: Feeling?, praise: Praise, highlight: Highlight, fact: Fact = Fact.IN_ONE_GO, often: Boolean = false, track: List<TrackPoint> = points,
+        medals: List<EarnedMedal> = emptyList(),
     ): @Composable () -> Unit = {
         FinishedScreen(
             walks[if (praise == Praise.HOUR) 0 else 1].copy(feeling = feeling), Hills.of(track),
-            Encouragement(praise, highlight, FeelingRecord(17, 20), often, fact), 83, 60, {}, {}, {}, {},
+            Encouragement(praise, highlight, FeelingRecord(17, 20), often, fact, 9, medals), 83, 60, {}, {}, {}, {},
         )
     }
 
@@ -273,7 +277,47 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     fun walks() = shoot("5-walks") { TabScaffold(Tab.WALKS, {}) { WalksScreen(walks, {}, {}, {}) } }
 
     @Test
-    fun progress() = shoot("6-progress") { TabScaffold(Tab.PROGRESS, {}) { ProgressScreen(1840, listOf(25, 48, 0, 70, 125, 35), Weeks.OfTheLast(9, 10), FeelingRecord(17, 20), 60, {}) } }
+    fun progress() = shoot("6-progress") { TabScaffold(Tab.PROGRESS, {}) { progressScreen(medals, 9) } }
+
+    @Test
+    fun progressAtTheBeginning() = shoot("6b-progress-new") { TabScaffold(Tab.PROGRESS, {}) { progressScreen(medalStates(emptyList(), emptyList(), emptyList(), 60, walks[0].endedAt, zone), 0) } }
+
+    @Composable
+    private fun progressScreen(medals: List<MedalState>, facts: Int) = ProgressScreen(
+        1840, listOf(25, 48, 0, 70, 125, 35), Weeks.OfTheLast(9, 10), FeelingRecord(17, 20), 60,
+        medals, medals.find { it.medal == Medal.EXTRA_LAP }, facts, {}, {}, {},
+    )
+
+    private val zone = ZoneId.systemDefault()
+    private val medals = Medal.entries.map { medal ->
+        val level = (medal.ordinal * 7 % 5 - 1).coerceIn(0, medal.levels.size)
+        val stars = (1..level).map { EarnedMedal(medal, it, 1, walks[0].endedAt - (medal.ordinal + 10L - it) * 86_400_000L * 3) }
+        MedalState(medal, stars, medal.levels.getOrElse(level) { 0 } * 2 / 3)
+    }
+
+    @Test
+    fun medals() = shoot("10-medals") { MedalsScreen(medals, {}, {}) }
+
+    @Test
+    fun medal() = shoot("10b-medal") { MedalScreen(medals.find { it.medal == Medal.EXTRA_LAP }!!, 60, 42) {} }
+
+    @Test
+    fun medalDistance() = shoot("10c-medal-distance") { MedalScreen(medals.find { it.medal == Medal.LONG_DISTANCE }!!, 60, 42) {} }
+
+    @Test
+    fun facts() = shoot("11-facts") { FactsScreen(Fact.entries.take(9).reversed(), {}, {}) }
+
+    @Test
+    fun fact() = shoot("11b-fact") { FactScreen(Fact.MORNING_PRESSURE) {} }
+
+    @Test
+    fun finishedMedals() = shoot("3h-medals", finishedScreen(null, Praise.HOUR, Highlight.LongestWalk, medals = listOf(EarnedMedal(Medal.LONG_BREATH, 2, 4, 0), EarnedMedal(Medal.EXTRA_LAP, 1, 4, 0))))
+
+    @Test
+    fun finishedManyMedals() = shoot("3j-many-medals", finishedScreen(null, Praise.HALF_HOUR, Highlight.FirstWalk, medals = listOf(Medal.FIRST_STEP, Medal.LONG_BREATH, Medal.MOUNTAIN_GOAT, Medal.HOLIDAY).map { EarnedMedal(it, 1, 4, 0) }))
+
+    @Test
+    fun finishedMedalsAndFact() = shoot("3i-medals-and-fact", finishedScreen(Feeling.BETTER, Praise.HOUR, Highlight.LongestWalk, medals = listOf(EarnedMedal(Medal.LUCKY_STREAK, 2, 4, 0))))
 
     private val area = Area.around(LatLon(50.45, 9.93), 15_000.0)
 

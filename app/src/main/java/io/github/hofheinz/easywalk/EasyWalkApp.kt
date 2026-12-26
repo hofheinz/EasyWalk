@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
 import androidx.room.Room
+import io.github.hofheinz.easywalk.data.Rewards
 import io.github.hofheinz.easywalk.data.SavedMaps
 import io.github.hofheinz.easywalk.data.Terrain
 import io.github.hofheinz.easywalk.data.WalkDb
@@ -25,14 +26,18 @@ class EasyWalkApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val terrain by lazy { Terrain(File(filesDir, "terrain")) }
-    val repository by lazy {
-        val db = Room.databaseBuilder(this, WalkDb::class.java, "walks.db").build()
-        WalkRepository(db.walks(), terrain)
-    }
+    private val db by lazy { Room.databaseBuilder(this, WalkDb::class.java, "walks.db").build() }
+    val repository by lazy { WalkRepository(db.walks(), terrain) }
+    val rewards by lazy { Rewards(db.rewards(), repository.walks, { goal.value.value }) }
     val savedMaps by lazy { SavedMaps(this, terrain) }
     val recorder by lazy { Recorder(repository) }
     val goal by lazy { WeeklyGoal(this) }
     private var filling: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch { rewards.keepUpToDate() }
+    }
 
     /**
      * Whether a walk was cut off a short while ago and should go on. One that was cut off longer ago is

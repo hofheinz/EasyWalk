@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,9 +44,9 @@ class ReturnToWalkTest {
 
     private val app = ApplicationProvider.getApplicationContext<EasyWalkApp>()
 
-    private fun click(text: String) {
+    private fun click(text: String, scroll: Boolean = false) {
         compose.waitUntilAtLeastOneExists(hasText(text), 10_000)
-        compose.onNodeWithText(text).performClick()
+        compose.onNodeWithText(text).let { if (scroll) it.performScrollTo() else it }.performClick()
     }
 
     private fun openDuringAWalkAndFinish() {
@@ -71,5 +72,27 @@ class ReturnToWalkTest {
         openDuringAWalkAndFinish()
         click("Fertig")
         compose.waitUntilAtLeastOneExists(hasText("Bereit für einen Spaziergang?"), 10_000)
+    }
+
+    /** The walk earns medals and its card comes into the collection, without any further tap. */
+    @Test
+    fun collectsMedalsAndFacts() {
+        openDuringAWalkAndFinish()
+        compose.waitUntilAtLeastOneExists(hasText("Langer Atem"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("1 von 50 gesammelt"), 10_000)
+        click("Fertig")
+        click("Erfolge")
+        click("Alles nachlesen", scroll = true)
+        click("Mehr dazu")
+        compose.waitUntilAtLeastOneExists(hasText("Woher wissen wir das?"), 10_000)
+        click("Zurück")
+        compose.waitUntilAtLeastOneExists(hasText("Mehr dazu"), 10_000)
+        click("Zurück")
+        click("Alle Medaillen ansehen", scroll = true)
+        click("Langer Atem")
+        compose.waitUntilAtLeastOneExists(hasText("30\u00A0Minuten am Stück unterwegs sein"), 10_000)
+        click("Zurück")
+        click("Zurück")
+        compose.waitUntilAtLeastOneExists(hasText("Meine Erfolge"), 10_000)
     }
 }

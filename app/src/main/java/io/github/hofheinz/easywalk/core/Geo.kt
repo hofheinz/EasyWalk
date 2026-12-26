@@ -2,6 +2,7 @@ package io.github.hofheinz.easywalk.core
 
 import kotlin.math.PI
 import kotlin.math.asin
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
@@ -84,10 +85,20 @@ fun isSameRoute(a: List<LatLon>, b: List<LatLon>): Boolean {
 
 private const val SAME_ROUTE_M = 60.0
 
+/** Whether at least 90 % of [other] is close to [line]. */
 private fun covers(line: List<LatLon>, other: List<LatLon>): Boolean {
     val samples = resample(other, 60)
-    val near = samples.count { p -> line.zipWithNext().any { (a, b) -> distanceToSegment(p, a, b) < SAME_ROUTE_M } }
-    return near >= samples.size * 0.9
+    var missesLeft = samples.size - ceil(samples.size * 0.9).toInt()
+    var segment = 0
+    for (p in samples) {
+        // The next position is usually near the same part of the line as the one before.
+        val near = (0..line.size - 2).firstOrNull { k ->
+            val i = (segment + k) % (line.size - 1)
+            distanceToSegment(p, line[i], line[i + 1]) < SAME_ROUTE_M
+        }
+        if (near != null) segment = (segment + near) % (line.size - 1) else if (--missesLeft < 0) return false
+    }
+    return true
 }
 
 /** [count] positions spread evenly along [line]. */
