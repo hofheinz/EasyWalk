@@ -54,6 +54,12 @@ jobs:
   walk:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [opengl, vulkan]
+    env:
+      ORG_GRADLE_PROJECT_map: ${{ matrix.map }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -79,7 +85,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: walk
+          name: walk-${{ matrix.map }}
           path: walk
 
   # The newest version from the main branch is always at the same address.

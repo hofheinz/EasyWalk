@@ -125,7 +125,7 @@ class SmokeTest {
 
         find(By.text("Auf der Karte ansehen")).click()
         find(By.text("Zurück"))
-        find(By.textEndsWith("hoch"))
+        find(By.descContains("Den Punkt schieben"))
         Thread.sleep(12_000)
         picture("6-map")
         find(By.desc("Näher heran")).click()

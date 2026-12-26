@@ -1,5 +1,6 @@
 package io.github.hofheinz.easywalk.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import io.github.hofheinz.easywalk.R
 import io.github.hofheinz.easywalk.core.Highlight
 import io.github.hofheinz.easywalk.core.LatLon
@@ -126,6 +129,7 @@ private fun StartButton(size: Dp, onClick: () -> Unit) {
 
 @Composable
 fun RecordingScreen(recording: Recording, now: Long, gpsOn: Boolean, onSwitchGpsOn: () -> Unit, onFinish: () -> Unit) {
+    LightStatusBarIcons()
     val format = rememberFormat()
     var asking by rememberSaveable { mutableStateOf(false) }
     val track = remember(recording.points) { recording.points.map { it.position } }
@@ -174,6 +178,17 @@ fun RecordingScreen(recording: Recording, now: Long, gpsOn: Boolean, onSwitchGps
             onNo = { asking = false },
             yesColor = Red,
         )
+    }
+}
+
+/** The clock and battery symbols are dark everywhere else. */
+@Composable
+private fun LightStatusBarIcons() {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.isAppearanceLightStatusBars = false
+        onDispose { bars.isAppearanceLightStatusBars = true }
     }
 }
 

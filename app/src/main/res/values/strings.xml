@@ -42,7 +42,7 @@
     <string name="back">Back</string>
     <string name="zoom_in">Zoom in</string>
     <string name="zoom_out">Zoom out</string>
-    <string name="slide_hint">Slide to follow the walk</string>
+    <string name="slide_hint">Slide the dot</string>
     <string name="height_here">%1$s\u00A0m high</string>
     <string name="height_label">Height along the walk, from %1$s to %2$s metres</string>
     <string name="heights_missing">The hills will appear here once the phone has internet.</string>

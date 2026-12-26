@@ -41,7 +41,7 @@
     <string name="back">Zurück</string>
     <string name="zoom_in">Näher heran</string>
     <string name="zoom_out">Weiter weg</string>
-    <string name="slide_hint">Schieben und den Weg verfolgen</string>
+    <string name="slide_hint">Den Punkt schieben</string>
     <string name="height_here">%1$s\u00A0m hoch</string>
     <string name="height_label">Höhe entlang des Weges, von %1$s bis %2$s Meter</string>
     <string name="heights_missing">Die Höhen erscheinen hier, sobald das Handy Internet hat.</string>
