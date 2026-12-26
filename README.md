@@ -10,7 +10,10 @@ phone (Android 8 or newer) and confirm that the browser may install apps.
 ## What it does
 
 - Records the walk with the phone's GPS, also while the screen is off.
+- Lets people add the beginning later if they pressed Start late: they tap on the map where they set out. That part is
+  drawn as a dashed line, and its time is estimated from their speed on the rest of the walk.
 - Shows the walk on a detailed map. Dragging along the hill profile moves a dot along the path.
+- Stores the map of an area on the phone, up to 20 km wide, for walks without internet.
 - Counts the metres climbed over all walks and compares them with real landmarks, from Cologne Cathedral
   (157 m) to Mount Everest (8,849 m).
 - Shows a weekly goal as circles to fill. The user picks the goal, three walks to begin with.
@@ -31,6 +34,10 @@ Walks are stored on the phone only. There is no account and no server.
 None of them needs a key. To show a map, the phone asks these servers for the tiles of that area. No walk
 is ever sent anywhere.
 
+A stored area holds the same maps and the heights, about 50 MB for 15 × 15 km. `MapServer` gives the map library
+addresses that exist only inside the app. That way a stored map is still found when a server changes its own addresses,
+which OpenFreeMap does with every update.
+
 Heights come from the elevation data and not from GPS, whose heights can be off by tens of metres.
 
 ## Working on it
@@ -45,7 +52,7 @@ Needs JDK 21 and the Android SDK.
 | Folder | Content |
 |---|---|
 | `app/…/core` | GPS filter, climb, goals and highlights. Plain Kotlin without Android |
-| `app/…/data` | Database and elevation tiles |
+| `app/…/data` | Database, elevation tiles, map addresses and stored areas |
 | `app/…/record` | The recording service |
 | `app/…/ui` | Screens, charts and the map |
 | `smoketest` | A walk recorded on an emulated phone, as a separate program |
@@ -53,7 +60,7 @@ Needs JDK 21 and the Android SDK.
 Texts are in `app/src/main/res/values` (English) and `values-de` (German). The German texts avoid "ß" so
 that they suit Switzerland as well.
 
-Every push to `main` runs the tests, records a walk on an emulated phone and then replaces the test version
+Every push to `main` runs the tests, records walks on an emulated phone with and without internet, and then replaces the test version
 above. Test versions are signed with a key that is public in this repository. A version for the Play Store
 needs its own private key and counts as a different app: walks recorded in the test version do not move over.
 

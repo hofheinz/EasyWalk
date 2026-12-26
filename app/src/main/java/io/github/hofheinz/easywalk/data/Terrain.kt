@@ -3,20 +3,25 @@ package io.github.hofheinz.easywalk.data
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import io.github.hofheinz.easywalk.core.Area
 import io.github.hofheinz.easywalk.core.LatLon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.asinh
 import kotlin.math.floor
@@ -43,7 +48,6 @@ class Terrain(private val dir: File, private val urlTemplate: String = TILES, pr
     HeightSource {
     private val decoded = LruCache<String, Bitmap>(6)
     private val lock = Mutex()
-    private val missing = mutableSetOf<String>()
     private val downloads = mutableMapOf<String, Deferred<Result>>()
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var offlineUntil = 0L
@@ -86,13 +90,13 @@ class Terrain(private val dir: File, private val urlTemplate: String = TILES, pr
     private suspend fun tile(zoom: Int, x: Int, y: Int): Bitmap? = lock.withLock {
         val key = "$zoom-$x-$y"
         decoded.get(key)?.let { return it }
-        if (key in missing) throw NoSuchTile()
+        if (isMissing(key)) throw NoSuchTile()
         val file = File(dir, "$key.webp")
         if (!file.exists()) {
             when (fetch(key, file)) {
                 Result.DONE -> Unit
                 Result.NO_SUCH_TILE -> {
-                    missing += key
+                    markMissing(key)
                     throw NoSuchTile()
                 }
                 Result.FAILED -> {
@@ -110,6 +114,41 @@ class Terrain(private val dir: File, private val urlTemplate: String = TILES, pr
         }
         decoded.put(key, bitmap)
         bitmap
+    }
+
+    /** Noted on the phone, so that the coarser level is also found without internet. */
+    private fun isMissing(key: String): Boolean {
+        val note = File(dir, "$key.none")
+        return note.exists() && System.currentTimeMillis() - note.lastModified() < NEW_TILES_AFTER_MS
+    }
+
+    private fun markMissing(key: String) {
+        dir.mkdirs()
+        File(dir, "$key.none").run { delete(); createNewFile() }
+    }
+
+    /** Stores all heights of an area on the phone. Returns whether that worked completely. */
+    suspend fun download(area: Area, onProgress: (Float) -> Unit): Boolean = withContext(Dispatchers.IO) {
+        val tiles = area.tiles(ZOOMS[0])
+        val gate = Semaphore(6)
+        val done = AtomicInteger()
+        tiles.map { (x, y) ->
+            async {
+                gate.withPermit { store(0, x, y) }.also { onProgress(done.incrementAndGet().toFloat() / tiles.size) }
+            }
+        }.awaitAll().all { it }
+    }
+
+    private fun store(level: Int, x: Int, y: Int): Boolean {
+        val key = "${ZOOMS[level]}-$x-$y"
+        val file = File(dir, "$key.webp")
+        if (file.exists()) return true
+        val result = if (isMissing(key)) Result.NO_SUCH_TILE else download(key, file)
+        if (result != Result.NO_SUCH_TILE) return result == Result.DONE
+        markMissing(key)
+        val coarser = ZOOMS.getOrNull(level + 1) ?: return true
+        val shift = ZOOMS[level] - coarser
+        return store(level + 1, x shr shift, y shr shift)
     }
 
     /** Null if there is no answer yet. Each download is waited for only once. */
@@ -139,7 +178,7 @@ class Terrain(private val dir: File, private val urlTemplate: String = TILES, pr
                 when (connection.responseCode) {
                     200 -> {
                         dir.mkdirs()
-                        val part = File(dir, "${file.name}.part")
+                        val part = File.createTempFile("tile", ".part", dir)
                         connection.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
                         if (part.renameTo(file)) Result.DONE else Result.FAILED
                     }
@@ -159,6 +198,7 @@ class Terrain(private val dir: File, private val urlTemplate: String = TILES, pr
         private val ZOOMS = listOf(13, 12)
         private const val TILE_PX = 512
         private const val RETRY_MS = 30_000L
+        private const val NEW_TILES_AFTER_MS = 180L * 24 * 60 * 60_000
     }
 }
 

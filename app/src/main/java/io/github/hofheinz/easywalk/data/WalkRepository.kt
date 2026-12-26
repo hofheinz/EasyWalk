@@ -6,7 +6,9 @@ import io.github.hofheinz.easywalk.core.TrackPoint
 import io.github.hofheinz.easywalk.core.WalkSummary
 import io.github.hofheinz.easywalk.core.climbM
 import io.github.hofheinz.easywalk.core.lengthM
+import io.github.hofheinz.easywalk.core.missedBeginning
 import io.github.hofheinz.easywalk.core.simplify
+import io.github.hofheinz.easywalk.core.walkingSpeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -57,9 +59,37 @@ class WalkRepository(private val dao: WalkDao, private val heights: HeightSource
         }.all { it }
     }
 
+    /**
+     * Adds the part before the recording started, or replaces it if there is one already. [corners] lead
+     * from the recorded start back to the real one. Without corners the walk is as it was recorded.
+     */
+    suspend fun setBeginning(walkId: Long, corners: List<LatLon>) = fillLock.withLock {
+        val walk = dao.walk(walkId) ?: return@withLock
+        val endedAt = walk.endedAt ?: return@withLock
+        val recorded = dao.points(walkId).filter { !it.added }
+        val start = recorded.firstOrNull() ?: return@withLock
+        val recordedFrom = walk.startedAt + walk.addedMs
+        val recordedLine = recorded.map { LatLon(it.lat, it.lon) }
+        val speed = walkingSpeed(lengthM(recordedLine), endedAt - recordedFrom)
+        val beginning = missedBeginning(corners, LatLon(start.lat, start.lon), recordedFrom, speed)
+        val startedAt = beginning.firstOrNull()?.time ?: recordedFrom
+        val line = beginning.map { it.position } + recordedLine
+        dao.replaceBeginning(
+            walk.copy(
+                startedAt = startedAt,
+                addedMs = recordedFrom - startedAt,
+                distanceM = lengthM(line),
+                climbM = if (beginning.isEmpty()) climbM(recorded.map { it.height }) else walk.climbM,
+                line = Polyline.encode(simplify(line, 6.0)),
+            ),
+            beginning.map { PointRow(walkId = walkId, time = it.time, lat = it.lat, lon = it.lon, added = true) },
+        )
+        climbM(fillHeights(walkId).map { it.height })?.let { dao.setClimb(walkId, it) }
+    }
+
     suspend fun delete(walkId: Long) = dao.delete(walkId)
 }
 
-private fun PointRow.point() = TrackPoint(time, lat, lon, height)
+private fun PointRow.point() = TrackPoint(time, lat, lon, height, added)
 
-private fun WalkRow.summary() = WalkSummary(id, startedAt, endedAt ?: startedAt, distanceM, climbM, Polyline.decode(line))
+private fun WalkRow.summary() = WalkSummary(id, startedAt, endedAt ?: startedAt, distanceM, climbM, Polyline.decode(line), addedMs)

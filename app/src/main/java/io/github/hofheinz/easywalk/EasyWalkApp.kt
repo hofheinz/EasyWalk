@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
 import androidx.room.Room
+import io.github.hofheinz.easywalk.data.SavedMaps
 import io.github.hofheinz.easywalk.data.Terrain
 import io.github.hofheinz.easywalk.data.WalkDb
 import io.github.hofheinz.easywalk.data.WalkRepository
@@ -23,10 +24,12 @@ class EasyWalkApp : Application() {
     /** For work that must be completed even if the screen that started it is closed. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val terrain by lazy { Terrain(File(filesDir, "terrain")) }
     val repository by lazy {
         val db = Room.databaseBuilder(this, WalkDb::class.java, "walks.db").build()
-        WalkRepository(db.walks(), Terrain(File(filesDir, "terrain")))
+        WalkRepository(db.walks(), terrain)
     }
+    val savedMaps by lazy { SavedMaps(this, terrain) }
     val recorder by lazy { Recorder(repository) }
     val goal by lazy { WeeklyGoal(this) }
     private var filling: Job? = null

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sun.net.httpserver.HttpServer
+import io.github.hofheinz.easywalk.core.Area
 import io.github.hofheinz.easywalk.core.LatLon
 import io.github.hofheinz.easywalk.data.Terrain
 import kotlinx.coroutines.runBlocking
@@ -94,5 +95,24 @@ class TerrainTest {
         Thread.sleep(2_500)
         assertEquals(113f, terrain.heightAt(crete)!!, 0.01f)
         assertEquals("one download is enough", 1, requests.size)
+    }
+
+    @Test
+    fun `a stored area works without internet`() = runBlocking {
+        status = { if (it == "13") 404 else 200 }
+        val area = Area.around(crete, 8_000.0)
+        var progress = 0f
+        assertTrue(terrain().download(area) { progress = maxOf(progress, it) })
+        assertEquals(1f, progress, 0f)
+        status = { 503 }
+        val offline = terrain()
+        for (p in listOf(crete, LatLon(area.north, area.west), LatLon(area.south, area.east))) assertEquals(112f, offline.heightAt(p)!!, 0.01f)
+        assertTrue("nothing left to download", offline.download(area) {})
+    }
+
+    @Test
+    fun `an interrupted download is not complete`() = runBlocking {
+        status = { 503 }
+        assertTrue(!terrain().download(Area.around(crete, 8_000.0)) {})
     }
 }

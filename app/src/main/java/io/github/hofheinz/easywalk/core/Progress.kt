@@ -14,6 +14,8 @@ data class WalkSummary(
     val distanceM: Double,
     val climbM: Int?,
     val line: List<LatLon> = emptyList(),
+    /** How much of the time is estimated, for a beginning that was added later. */
+    val addedMs: Long = 0,
 ) {
     val durationMs get() = endedAt - startedAt
 }
@@ -91,6 +93,7 @@ fun highlightFor(walk: WalkSummary, all: List<WalkSummary>, goal: Int, zone: Zon
 fun routeHighlight(walk: WalkSummary, earlier: List<WalkSummary>): Highlight.RouteAgain? {
     val same = earlier.filter { isSameRoute(walk.line, it.line) }
     val last = same.maxByOrNull { it.startedAt } ?: return null
-    val quicker = ((last.durationMs - walk.durationMs) / 60_000).toInt()
+    val estimated = last.addedMs > 0 || walk.addedMs > 0
+    val quicker = if (estimated) 0 else ((last.durationMs - walk.durationMs) / 60_000).toInt()
     return Highlight.RouteAgain(same.size + 1, quicker.coerceAtLeast(0))
 }

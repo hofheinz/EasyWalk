@@ -14,6 +14,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.hofheinz.easywalk.core.Area
 import io.github.hofheinz.easywalk.core.Highlight
 import io.github.hofheinz.easywalk.core.Landmark
 import io.github.hofheinz.easywalk.core.LatLon
@@ -23,7 +24,11 @@ import io.github.hofheinz.easywalk.record.Recording
 import io.github.hofheinz.easywalk.ui.EasyWalkTheme
 import io.github.hofheinz.easywalk.ui.FinishedScreen
 import io.github.hofheinz.easywalk.ui.HomeScreen
+import io.github.hofheinz.easywalk.ui.BeginningScreen
+import io.github.hofheinz.easywalk.ui.Connection
 import io.github.hofheinz.easywalk.ui.LocalMapStandIn
+import io.github.hofheinz.easywalk.ui.SaveMapScreen
+import io.github.hofheinz.easywalk.data.SavedArea
 import io.github.hofheinz.easywalk.ui.ProgressScreen
 import io.github.hofheinz.easywalk.ui.RecordingScreen
 import io.github.hofheinz.easywalk.ui.Tab
@@ -83,13 +88,14 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         RuntimeEnvironment.setFontScale(fontScale)
         compose.setContent {
             CompositionLocalProvider(
-                LocalMapStandIn provides { tracks, marker, modifier ->
+                LocalMapStandIn provides { map, modifier ->
                     Canvas(modifier) {
                         drawRect(Color(0xFFE6EFDC))
                         fun at(p: LatLon) = Offset(((p.lon - 9.918) / 0.024 * size.width).toFloat(), ((50.457 - p.lat) / 0.014 * size.height).toFloat())
-                        tracks.forEach { t -> t.zipWithNext { a, b -> drawLine(Color(0xFF12211A), at(a), at(b), 9.dp.toPx(), StrokeCap.Round) } }
-                        tracks.forEach { t -> t.zipWithNext { a, b -> drawLine(Color(0xFFFFCC00), at(a), at(b), 5.dp.toPx(), StrokeCap.Round) } }
-                        marker?.let { drawCircle(Color(0xFF1F5C80), 10.dp.toPx(), at(it)) }
+                        map.added.zipWithNext { a, b -> drawLine(Color.Gray, at(a), at(b), 5.dp.toPx(), StrokeCap.Round) }
+                        map.tracks.forEach { t -> t.zipWithNext { a, b -> drawLine(Color(0xFF12211A), at(a), at(b), 9.dp.toPx(), StrokeCap.Round) } }
+                        map.tracks.forEach { t -> t.zipWithNext { a, b -> drawLine(Color(0xFFFFCC00), at(a), at(b), 5.dp.toPx(), StrokeCap.Round) } }
+                        map.marker?.let { drawCircle(Color(0xFF1F5C80), 10.dp.toPx(), at(it)) }
                     }
                 },
             ) { EasyWalkTheme(content) }
@@ -101,16 +107,21 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
 
     @Test
     fun recording() = shoot("2-recording") {
-        RecordingScreen(Recording(1, 0, points.take(50), 2600.0, 82), 42 * 60_000L, true, {}, {})
+        RecordingScreen(Recording(1, 0, points.take(50), 2600.0, 82), 42 * 60_000L, true, false, {}, {})
     }
 
     @Test
-    fun recordingWithoutSignal() = shoot("2b-no-signal") { RecordingScreen(Recording(1, 0), 20_000L, true, {}, {}) }
+    fun recordingWithoutInternet() = shoot("2d-no-internet") {
+        RecordingScreen(Recording(1, 0, points.take(50), 2600.0, null), 42 * 60_000L, true, true, {}, {})
+    }
+
+    @Test
+    fun recordingWithoutSignal() = shoot("2b-no-signal") { RecordingScreen(Recording(1, 0), 20_000L, true, false, {}, {}) }
 
     @Test
     fun finishAsksFirst() {
         var finished = false
-        show { RecordingScreen(Recording(1, 0, points.take(50), 2600.0, 82), 42 * 60_000L, true, {}, { finished = true }) }
+        show { RecordingScreen(Recording(1, 0, points.take(50), 2600.0, 82), 42 * 60_000L, true, false, {}, { finished = true }) }
         val german = name.startsWith("de")
         compose.onNodeWithText(if (german) "Beenden" else "Finish walk").performClick()
         assertTrue(!finished)
@@ -122,14 +133,39 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     }
 
     @Test
-    fun finished() = shoot("3-finished") { FinishedScreen(walks[0], Highlight.LandmarkReached(Landmark.RIGI), 2, 3, {}, {}) }
+    fun finished() = shoot("3-finished") { FinishedScreen(walks[0], Highlight.LandmarkReached(Landmark.RIGI), 2, 3, {}, {}, {}) }
 
     @Test
-    fun walk() = shoot("4-walk") { WalkScreen(walks[0], points, Highlight.RouteAgain(5, 4), {}, {}) }
+    fun walk() = shoot("4-walk") { WalkScreen(walks[0], points, Highlight.RouteAgain(5, 4), {}, {}, {}) }
 
     @Test
-    fun walks() = shoot("5-walks") { TabScaffold(Tab.WALKS, {}) { WalksScreen(walks, {}, {}) } }
+    fun walks() = shoot("5-walks") { TabScaffold(Tab.WALKS, {}) { WalksScreen(walks, {}, {}, {}) } }
 
     @Test
     fun progress() = shoot("6-progress") { TabScaffold(Tab.PROGRESS, {}) { ProgressScreen(1840, listOf(1, 2, 2, 3, 2, 2), 3, {}) } }
+
+    private val area = Area.around(LatLon(50.45, 9.93), 15_000.0)
+
+    private fun saveMap(vararg areas: SavedArea, connection: Connection = Connection.WIFI): @Composable () -> Unit =
+        { SaveMapScreen(areas.toList(), connection, area, {}, {}, {}, {}) }
+
+    @Test
+    fun saveMapChoose() = shoot("7-save-map", saveMap(connection = Connection.MOBILE))
+
+    @Test
+    fun saveMapRunning() = shoot("7b-saving", saveMap(SavedArea(1, area, 0.45f, 14_000_000, true)))
+
+    @Test
+    fun saveMapDone() = shoot("7c-saved", saveMap(SavedArea(1, area, 1f, 31_400_000, false)))
+
+    @Test
+    fun saveMapInterrupted() = shoot("7d-interrupted", saveMap(SavedArea(1, area, 0.45f, 14_000_000, false)))
+
+    @Test
+    fun beginning() = shoot("8-beginning") { BeginningScreen(points.drop(12), 60 * 60_000L, {}, {}) }
+
+    @Test
+    fun beginningAdded() = shoot("8b-beginning-added") {
+        BeginningScreen(points.mapIndexed { i, p -> if (i < 12) p.copy(added = true) else p }, 60 * 60_000L, {}, {})
+    }
 }

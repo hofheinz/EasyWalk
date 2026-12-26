@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.coroutines.android)
+    implementation(libs.okhttp)
     // OpenGL works on every phone. On an emulator it draws no labels (maplibre-native issue 3648), so the
     // walk test also runs with -Pmap=vulkan.
     implementation(if (providers.gradleProperty("map").orNull == "vulkan") libs.maplibre.vulkan else libs.maplibre.opengl)

@@ -1,5 +1,6 @@
 package io.github.hofheinz.easywalk
 
+import io.github.hofheinz.easywalk.core.Area
 import io.github.hofheinz.easywalk.core.Highlight
 import io.github.hofheinz.easywalk.core.Landmark
 import io.github.hofheinz.easywalk.core.LatLon
@@ -187,5 +188,15 @@ class CoreTest {
         assertEquals(Highlight.WalkCount(4), after(walk(9, "2026-10-01T10:00", climb = null)))
         val busyWeek = past + walk(4, "2026-09-28T10:00", climb = 0) + walk(5, "2026-09-29T10:00", climb = 0)
         assertEquals(Highlight.WeeklyGoalReached(3), after(walk(9, "2026-10-01T10:00", climb = 0), busyWeek))
+    }
+
+    @Test
+    fun `an area at the border needs both maps`() {
+        assertEquals(setOf(Region.GERMANY), Area.around(LatLon(50.459, 9.930), 15_000.0).regions)
+        assertEquals(setOf(Region.GERMANY, Region.SWITZERLAND), Area.around(LatLon(47.66, 9.17), 15_000.0).regions)
+        val area = Area.around(LatLon(50.459, 9.930), 15_000.0)
+        assertEquals(15_000.0, area.widthM, 30.0)
+        assertEquals(15_000.0, area.heightM, 30.0)
+        assertEquals(50, area.megabytes)
     }
 }

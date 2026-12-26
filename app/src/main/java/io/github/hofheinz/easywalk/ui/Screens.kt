@@ -128,7 +128,14 @@ private fun StartButton(size: Dp, onClick: () -> Unit) {
 // ---------- Walking ----------
 
 @Composable
-fun RecordingScreen(recording: Recording, now: Long, gpsOn: Boolean, onSwitchGpsOn: () -> Unit, onFinish: () -> Unit) {
+fun RecordingScreen(
+    recording: Recording,
+    now: Long,
+    gpsOn: Boolean,
+    mapMissing: Boolean,
+    onSwitchGpsOn: () -> Unit,
+    onFinish: () -> Unit,
+) {
     LightStatusBarIcons()
     val format = rememberFormat()
     var asking by rememberSaveable { mutableStateOf(false) }
@@ -142,11 +149,13 @@ fun RecordingScreen(recording: Recording, now: Long, gpsOn: Boolean, onSwitchGps
             Text(stringResource(R.string.recording_title), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            WalkMap(listOf(track), track.lastOrNull(), Modifier.fillMaxSize(), follow = true)
+            WalkMap(MapContent(listOf(track), marker = track.lastOrNull(), camera = MapCamera.Follow), Modifier.fillMaxSize())
             if (!gpsOn) {
                 Notice(stringResource(R.string.no_gps), onSwitchGpsOn)
             } else if (track.isEmpty()) {
                 Notice(stringResource(R.string.searching_gps))
+            } else if (mapMissing) {
+                Notice(stringResource(R.string.no_internet))
             }
         }
         Column(
@@ -198,7 +207,15 @@ private fun Notice(text: String, onClick: (() -> Unit)? = null) = Card(Modifier.
 // ---------- Finished ----------
 
 @Composable
-fun FinishedScreen(walk: WalkSummary, highlight: Highlight, walksThisWeek: Int, goal: Int, onMap: () -> Unit, onDone: () -> Unit) {
+fun FinishedScreen(
+    walk: WalkSummary,
+    highlight: Highlight,
+    walksThisWeek: Int,
+    goal: Int,
+    onMap: () -> Unit,
+    onBeginning: () -> Unit,
+    onDone: () -> Unit,
+) {
     val format = rememberFormat()
     Column(Modifier.fillMaxSize().background(Ground)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -223,7 +240,13 @@ fun FinishedScreen(walk: WalkSummary, highlight: Highlight, walksThisWeek: Int, 
         }
         Column(Modifier.navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(10.dp)) {
             BigButton(stringResource(R.string.see_on_map), onMap, icon = R.drawable.ic_map, size = 24.sp)
-            BigButton(stringResource(R.string.done), onDone, color = Ink, outlined = true, height = 64.dp, size = 22.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (walk.line.isNotEmpty()) {
+                    val label = if (walk.addedMs > 0) R.string.change_beginning else R.string.add_beginning
+                    BigButton(stringResource(label), onBeginning, Modifier.weight(1.6f), Ink, outlined = true, height = 64.dp, size = 18.sp)
+                }
+                BigButton(stringResource(R.string.done), onDone, Modifier.weight(1f), Ink, outlined = true, height = 64.dp, size = 20.sp)
+            }
         }
     }
 }
@@ -249,7 +272,14 @@ private fun Summit(modifier: Modifier) = Canvas(modifier) {
 // ---------- One walk ----------
 
 @Composable
-fun WalkScreen(walk: WalkSummary, points: List<TrackPoint>, routeNote: Highlight?, onBack: () -> Unit, onDelete: () -> Unit) {
+fun WalkScreen(
+    walk: WalkSummary,
+    points: List<TrackPoint>,
+    routeNote: Highlight?,
+    onBack: () -> Unit,
+    onBeginning: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val format = rememberFormat()
     var asking by rememberSaveable { mutableStateOf(false) }
     val track = remember(points) { points.map { it.position } }
@@ -257,7 +287,11 @@ fun WalkScreen(walk: WalkSummary, points: List<TrackPoint>, routeNote: Highlight
     var position by remember(points.size) { mutableIntStateOf(points.indices.maxByOrNull { points[it].height ?: 0f } ?: 0) }
     Column(Modifier.fillMaxSize().background(Ground)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            WalkMap(remember(track) { listOf(track) }, if (heightsKnown) track.getOrNull(position) else null, Modifier.fillMaxSize())
+            val content = remember(points) {
+                val (added, recorded) = points.partition { it.added }
+                MapContent(listOf(recorded.map { it.position }), added = (added + recorded.take(1)).map { it.position })
+            }
+            WalkMap(content.copy(marker = if (heightsKnown) track.getOrNull(position) else null), Modifier.fillMaxSize())
             BackButton(onBack)
             if (track.isEmpty()) Notice(stringResource(R.string.track_missing), null)
         }
@@ -279,6 +313,10 @@ fun WalkScreen(walk: WalkSummary, points: List<TrackPoint>, routeNote: Highlight
                 Quiet(stringResource(R.string.heights_missing), Modifier.padding(horizontal = 8.dp))
             }
             if (routeNote != null) Card(color = Yellow) { Text(format.highlight(routeNote), fontWeight = FontWeight.Bold) }
+            if (track.isNotEmpty()) {
+                val label = if (walk.addedMs > 0) R.string.change_beginning else R.string.add_beginning
+                BigButton(stringResource(label), onBeginning, color = Ink, outlined = true, height = 60.dp, size = 18.sp)
+            }
             BigButton(stringResource(R.string.delete), { asking = true }, color = Red, outlined = true, height = 60.dp, size = 18.sp, icon = R.drawable.ic_trash)
         }
     }
@@ -295,7 +333,7 @@ fun WalkScreen(walk: WalkSummary, points: List<TrackPoint>, routeNote: Highlight
 }
 
 @Composable
-private fun BackButton(onClick: () -> Unit) {
+internal fun BackButton(onClick: () -> Unit) {
     Surface(
         onClick, Modifier.statusBarsPadding().padding(16.dp), shape = RoundedCornerShape(16.dp),
         color = Color.White, contentColor = Ink, shadowElevation = 3.dp,
@@ -310,7 +348,7 @@ private fun BackButton(onClick: () -> Unit) {
 // ---------- All walks ----------
 
 @Composable
-fun WalksScreen(walks: List<WalkSummary>, onOpen: (Long) -> Unit, onAllOnMap: () -> Unit) {
+fun WalksScreen(walks: List<WalkSummary>, onOpen: (Long) -> Unit, onAllOnMap: () -> Unit, onSaveMap: () -> Unit) {
     val format = rememberFormat()
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp),
@@ -322,6 +360,7 @@ fun WalksScreen(walks: List<WalkSummary>, onOpen: (Long) -> Unit, onAllOnMap: ()
         } else {
             item { BigButton(stringResource(R.string.all_on_map), onAllOnMap, height = 64.dp, size = 20.sp, icon = R.drawable.ic_map) }
         }
+        item { BigButton(stringResource(R.string.map_for_walks), onSaveMap, outlined = true, height = 60.dp, size = 18.sp, icon = R.drawable.ic_download) }
         walks.groupBy { format.month(it.startedAt) }.forEach { (month, inMonth) ->
             item(key = "$month") {
                 Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 10.dp)) {
@@ -378,7 +417,7 @@ private fun Thumbnail(line: List<LatLon>) {
 fun AllOnMapScreen(walks: List<WalkSummary>, onBack: () -> Unit) {
     val tracks = remember(walks) { walks.map { it.line } }
     Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-        WalkMap(tracks, null, Modifier.fillMaxSize())
+        WalkMap(MapContent(tracks), Modifier.fillMaxSize())
         BackButton(onBack)
     }
 }

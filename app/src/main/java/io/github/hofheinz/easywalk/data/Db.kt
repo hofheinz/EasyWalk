@@ -1,5 +1,7 @@
 package io.github.hofheinz.easywalk.data
 
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -9,6 +11,8 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /** [endedAt] is null while the walk is being recorded. [climbM] is null until the heights are known. */
@@ -21,6 +25,8 @@ data class WalkRow(
     val climbM: Int? = null,
     /** Simplified path as an encoded polyline, for lists, overviews and comparing walks. */
     val line: String = "",
+    /** By how much [startedAt] was moved back for a beginning that was added later. */
+    @ColumnInfo(defaultValue = "0") val addedMs: Long = 0,
 )
 
 @Entity(
@@ -35,6 +41,8 @@ data class PointRow(
     val lat: Double,
     val lon: Double,
     val height: Float? = null,
+    /** Drawn on the map afterwards, not recorded. Always at the beginning of a walk. */
+    @ColumnInfo(defaultValue = "0") val added: Boolean = false,
 )
 
 @Dao
@@ -66,10 +74,10 @@ interface WalkDao {
     @Query("DELETE FROM walks WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("SELECT * FROM points WHERE walkId = :walkId ORDER BY id")
+    @Query("SELECT * FROM points WHERE walkId = :walkId ORDER BY added DESC, id")
     suspend fun points(walkId: Long): List<PointRow>
 
-    @Query("SELECT * FROM points WHERE walkId = :walkId ORDER BY id")
+    @Query("SELECT * FROM points WHERE walkId = :walkId ORDER BY added DESC, id")
     fun pointsFlow(walkId: Long): Flow<List<PointRow>>
 
     @Insert
@@ -80,9 +88,25 @@ interface WalkDao {
 
     @Query("DELETE FROM points WHERE walkId = :walkId AND time > :time")
     suspend fun deletePointsAfter(walkId: Long, time: Long)
+
+    @Update
+    suspend fun update(walk: WalkRow)
+
+    @Insert
+    suspend fun insert(points: List<PointRow>)
+
+    @Query("DELETE FROM points WHERE walkId = :walkId AND added = 1")
+    suspend fun deleteBeginning(walkId: Long)
+
+    @Transaction
+    suspend fun replaceBeginning(walk: WalkRow, points: List<PointRow>) {
+        deleteBeginning(walk.id)
+        insert(points)
+        update(walk)
+    }
 }
 
-@Database(entities = [WalkRow::class, PointRow::class], version = 1)
+@Database(entities = [WalkRow::class, PointRow::class], version = 2, autoMigrations = [AutoMigration(1, 2)])
 abstract class WalkDb : RoomDatabase() {
     abstract fun walks(): WalkDao
 }

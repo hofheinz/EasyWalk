@@ -4,7 +4,7 @@
     <string name="home_title">Ready for a walk?</string>
     <string name="start">Start</string>
     <string name="start_label">Start recording a walk</string>
-    <string name="home_hint">Already on your way? Just press Start.</string>
+    <string name="home_hint">Already on your way? Just press Start. You can add the beginning later.</string>
     <string name="this_week">This week</string>
     <string name="walks_of_goal">%1$d of %2$d walks</string>
     <string name="goal_reached">Goal reached!</string>
@@ -113,5 +113,34 @@
         <item quantity="one">%d minute quicker than last time.</item>
         <item quantity="other">%d minutes quicker than last time.</item>
     </plurals>
+    <string name="no_internet">No internet here. Your walk is still being recorded.</string>
+    <string name="add_beginning">Add missed beginning</string>
+    <string name="change_beginning">Change the beginning</string>
+    <string name="beginning_title">Where did you set out?</string>
+    <string name="beginning_text">Tap the place on the map. If the path had bends, tap your way back from the blue dot in small steps.</string>
+    <string name="beginning_length">%1$s\u00A0km more, about %2$s</string>
+    <string name="beginning_more">Did you start further back? Then keep tapping.</string>
+    <string name="undo">Undo</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="map_for_walks">Save a map for walks without internet</string>
+    <string name="save_map_title">Which area do you walk in?</string>
+    <string name="save_map_size">Move the map until your area is in the frame. It needs up to %1$d\u00A0MB.</string>
+    <string name="save_map_too_large">This is too much for one map. Please go closer.</string>
+    <string name="save_map_mobile">You are not on Wi-Fi, so this uses your mobile data.</string>
+    <string name="save_map_no_internet">The phone needs internet to save a map. Please try again later, best on Wi-Fi.</string>
+    <string name="save_map">Save this map</string>
+    <string name="map_saving">Saving the map: %1$d\u00A0%%</string>
+    <string name="map_saving_text">Please keep the app open until it is done.</string>
+    <string name="map_waiting">Waiting for the internet.</string>
+    <string name="map_partly">Only %1$d\u00A0%% of this map is saved</string>
+    <string name="map_interrupted">The rest is still missing.</string>
+    <string name="map_continue">Save the rest</string>
+    <string name="map_saved">This map is saved</string>
+    <string name="map_saved_text">It also works without internet.</string>
+    <string name="megabytes">%1$d\u00A0MB</string>
+    <string name="delete_map">Delete this map</string>
+    <string name="delete_map_question">Delete this map?</string>
+    <string name="delete_map_text">Your walks are kept.</string>
     <string name="credits">Maps: © basemap.de / BKG (CC BY 4.0), © swisstopo, © OpenStreetMap contributors. Heights: © Mapterhorn and the mapping agencies listed at mapterhorn.com/attribution.</string>
 </resources>

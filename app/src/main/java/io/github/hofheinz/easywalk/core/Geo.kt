@@ -11,8 +11,11 @@ import kotlin.math.sqrt
 
 data class LatLon(val lat: Double, val lon: Double)
 
-/** One accepted GPS position. [height] is the height of the ground there, once known. */
-data class TrackPoint(val time: Long, val lat: Double, val lon: Double, val height: Float? = null) {
+/**
+ * One accepted GPS position. [height] is the height of the ground there, once known. [added] points were
+ * not recorded but drawn on the map afterwards.
+ */
+data class TrackPoint(val time: Long, val lat: Double, val lon: Double, val height: Float? = null, val added: Boolean = false) {
     val position get() = LatLon(lat, lon)
 }
 

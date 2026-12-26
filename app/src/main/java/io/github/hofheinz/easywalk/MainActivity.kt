@@ -1,6 +1,7 @@
 package io.github.hofheinz.easywalk
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.location.LocationManager
 import android.net.Uri
@@ -21,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,23 +37,32 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import io.github.hofheinz.easywalk.core.Area
+import io.github.hofheinz.easywalk.core.LatLon
+import io.github.hofheinz.easywalk.core.TrackPoint
 import io.github.hofheinz.easywalk.core.WalkSummary
 import io.github.hofheinz.easywalk.core.highlightFor
 import io.github.hofheinz.easywalk.core.routeHighlight
 import io.github.hofheinz.easywalk.core.walksPerWeek
 import io.github.hofheinz.easywalk.record.RecordingService
+import io.github.hofheinz.easywalk.ui.AREA_SIDE_M
 import io.github.hofheinz.easywalk.ui.AllOnMapScreen
+import io.github.hofheinz.easywalk.ui.BeginningScreen
+import io.github.hofheinz.easywalk.ui.Connection
 import io.github.hofheinz.easywalk.ui.EasyWalkTheme
 import io.github.hofheinz.easywalk.ui.FinishedScreen
 import io.github.hofheinz.easywalk.ui.HomeScreen
 import io.github.hofheinz.easywalk.ui.ProgressScreen
 import io.github.hofheinz.easywalk.ui.Question
 import io.github.hofheinz.easywalk.ui.RecordingScreen
+import io.github.hofheinz.easywalk.ui.SaveMapScreen
 import io.github.hofheinz.easywalk.ui.Tab
 import io.github.hofheinz.easywalk.ui.TabScaffold
 import io.github.hofheinz.easywalk.ui.WalkScreen
 import io.github.hofheinz.easywalk.ui.WalksScreen
+import io.github.hofheinz.easywalk.ui.rememberConnection
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
@@ -74,6 +85,9 @@ private fun EasyWalk(app: EasyWalkApp) {
     val goal by app.goal.value.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var finishedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var addingBeginning by rememberSaveable { mutableStateOf(false) }
+    val connection by rememberConnection()
+    val saved by app.savedMaps.areas.collectAsStateWithLifecycle()
     val nav = rememberNavController()
 
     LifecycleResumeEffect(Unit) {
@@ -101,11 +115,14 @@ private fun EasyWalk(app: EasyWalkApp) {
     val totalClimb = all.sumOf { it.climbM ?: 0 }
 
     if (current != null) {
+        LaunchedEffect(Unit) { app.savedMaps.load() }
+        val here = current.points.lastOrNull()?.position
         val manager = context.getSystemService(LocationManager::class.java)
         RecordingScreen(
             recording = current,
             now = now,
             gpsOn = remember(now) { LocationManagerCompat.isLocationEnabled(manager) },
+            mapMissing = connection == Connection.NONE && here != null && saved.none { it.complete && here in it.area },
             onSwitchGpsOn = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
             onFinish = {
                 app.scope.launch {
@@ -114,6 +131,11 @@ private fun EasyWalk(app: EasyWalkApp) {
                 }
             },
         )
+        return
+    }
+    if (finished != null && addingBeginning) {
+        BackHandler { addingBeginning = false }
+        Beginning(app, finished) { addingBeginning = false }
         return
     }
     if (finished != null) {
@@ -129,6 +151,7 @@ private fun EasyWalk(app: EasyWalkApp) {
             walksThisWeek = thisWeek,
             goal = goal,
             onMap = { done(); nav.navigate("walk/${finished.id}") },
+            onBeginning = { addingBeginning = true },
             onDone = done,
         )
         return
@@ -147,30 +170,82 @@ private fun EasyWalk(app: EasyWalkApp) {
             TabScaffold(Tab.WALK, select) { HomeScreen(thisWeek, goal, totalClimb, start) { select(Tab.PROGRESS) } }
         }
         composable(Tab.WALKS.route) {
-            TabScaffold(Tab.WALKS, select) { WalksScreen(all, { nav.navigate("walk/$it") }, { nav.navigate("map") }) }
+            TabScaffold(Tab.WALKS, select) { WalksScreen(all, { nav.navigate("walk/$it") }, { nav.navigate("map") }, { nav.navigate("save") }) }
         }
         composable(Tab.PROGRESS.route) {
             TabScaffold(Tab.PROGRESS, select) { ProgressScreen(totalClimb, walksPerWeek(all, now, zone, 6), goal, app.goal::set) }
         }
         composable("map") { AllOnMapScreen(all) { nav.popBackStack() } }
+        composable("save") {
+            LaunchedEffect(Unit) { app.savedMaps.load() }
+            val home = remember { all.firstNotNullOfOrNull { it.line.firstOrNull() } ?: lastKnownPosition(context) }
+            SaveMapScreen(
+                areas = saved,
+                connection = connection,
+                start = home?.let { Area.around(it, AREA_SIDE_M) },
+                onSave = app.savedMaps::save,
+                onResume = app.savedMaps::resume,
+                onDelete = app.savedMaps::delete,
+                onBack = { nav.popBackStack() },
+            )
+        }
         composable("walk/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("id") ?: return@composable
             val walk = all.find { it.id == id }
             if (walk != null) {
-                WalkDetails(app, walk, all, onBack = { nav.popBackStack() }) {
+                WalkDetails(app, walk, all, onBack = { nav.popBackStack() }, onBeginning = { nav.navigate("beginning/$id") }) {
                     nav.popBackStack()
                     app.scope.launch { app.repository.delete(id) }
                 }
             }
         }
+        composable("beginning/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("id") ?: return@composable
+            all.find { it.id == id }?.let { Beginning(app, it) { nav.popBackStack() } }
+        }
     }
 }
 
 @Composable
-private fun WalkDetails(app: EasyWalkApp, walk: WalkSummary, all: List<WalkSummary>, onBack: () -> Unit, onDelete: () -> Unit) {
+private fun WalkDetails(
+    app: EasyWalkApp,
+    walk: WalkSummary,
+    all: List<WalkSummary>,
+    onBack: () -> Unit,
+    onBeginning: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val points by remember(walk.id) { app.repository.track(walk.id) }.collectAsStateWithLifecycle(null)
     val note = remember(walk, all) { routeHighlight(walk, all.filter { it.startedAt < walk.startedAt }) }
-    points?.let { WalkScreen(walk, it, note, onBack, onDelete) }
+    points?.let { WalkScreen(walk, it, note, onBack, onBeginning, onDelete) }
+}
+
+@Composable
+private fun Beginning(app: EasyWalkApp, walk: WalkSummary, onClose: () -> Unit) {
+    // Only read once: the points change while the result is being stored.
+    val points by produceState<List<TrackPoint>?>(null) { value = app.repository.track(walk.id).first() }
+    points?.let {
+        BeginningScreen(
+            points = it,
+            durationMs = walk.durationMs - walk.addedMs,
+            onSave = { corners ->
+                app.scope.launch { app.repository.setBeginning(walk.id, corners) }
+                onClose()
+            },
+            onBack = onClose,
+        )
+    }
+}
+
+/** Where the phone was last, if Android already knows. */
+private fun lastKnownPosition(context: Context): LatLon? {
+    if (!RecordingService.hasGpsPermission(context)) return null
+    val manager = context.getSystemService(LocationManager::class.java)
+    return try {
+        manager.allProviders.mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.time }?.let { LatLon(it.latitude, it.longitude) }
+    } catch (_: SecurityException) {
+        null
+    }
 }
 
 /**

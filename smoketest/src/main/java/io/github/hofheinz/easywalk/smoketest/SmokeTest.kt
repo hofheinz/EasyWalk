@@ -86,17 +86,26 @@ class SmokeTest {
     }
 
     @After
-    fun cleanUp() = gps.removeTestProvider(LocationManager.GPS_PROVIDER)
+    fun cleanUp() {
+        gps.removeTestProvider(LocationManager.GPS_PROVIDER)
+        internet(true)
+    }
+
+    private fun internet(on: Boolean) {
+        val word = if (on) "enable" else "disable"
+        shell("svc wifi $word")
+        shell("svc data $word")
+    }
 
     /** The loop is about 3.3 km long. Positions carry times ten seconds apart but are sent much faster. */
-    private fun walk(steps: IntRange, startedAt: Long) {
+    private fun walk(steps: IntRange, startedAt: Long, lat: Double = 50.4590, lon: Double = 9.9300) {
         for (i in steps) {
             val angle = i * 2 * Math.PI / STEPS
             gps.setTestProviderLocation(
                 LocationManager.GPS_PROVIDER,
                 Location(LocationManager.GPS_PROVIDER).apply {
-                    latitude = 50.4590 + 0.0040 * sin(angle)
-                    longitude = 9.9300 + 0.0085 * cos(angle)
+                    latitude = lat + 0.0040 * sin(angle)
+                    longitude = lon + 0.0085 * cos(angle)
                     accuracy = 5f
                     time = startedAt + i * 10_000L
                     elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
@@ -163,6 +172,75 @@ class SmokeTest {
         find(By.text("Erfolge")).click()
         find(By.text("Meine Erfolge"))
         picture("9-progress")
+
+        saveTheMap()
+        internet(false)
+        walkWithoutInternet()
+        addTheBeginning()
+    }
+
+    private fun saveTheMap() {
+        find(By.text("Meine Wege")).click()
+        find(By.text("Karte für unterwegs speichern")).click()
+        find(By.text("Wo gehst Du spazieren?"))
+        Thread.sleep(8_000)
+        picture("10-choose-area")
+        find(By.text("Diese Karte speichern")).click()
+        find(By.textStartsWith("Karte wird gespeichert"))
+        Thread.sleep(3_000)
+        picture("11-saving")
+        find(By.text("Diese Karte ist gespeichert"), seconds = 300)
+        Thread.sleep(1_000)
+        picture("12-saved")
+        find(By.text("Fertig")).click()
+        find(By.text("Alle Wege auf einer Karte"))
+    }
+
+    /** On the Wasserkuppe, four kilometres away from the first walk. Its map can only come from the saved area. */
+    private fun walkWithoutInternet() {
+        find(By.text("Los")).click()
+        find(By.desc("Spaziergang aufzeichnen")).click()
+        find(By.text("Spaziergang läuft"))
+        walk(0..STEPS, System.currentTimeMillis() - STEPS * 10_000L, lat = 50.4960, lon = 9.9400)
+        Thread.sleep(6_000)
+        picture("13-offline-walking")
+        assertTrue("the map is there, so there is nothing to explain", !device.hasObject(By.textStartsWith("Hier ist kein Internet")))
+        find(By.text("Beenden")).click()
+        find(By.text("Ja, beenden")).click()
+        find(By.text("Gut gemacht!"))
+        find(By.textStartsWith("3,"))
+        Thread.sleep(1_000)
+        picture("14-offline-finished")
+        assertTrue("the climb must be known", !device.hasObject(By.textStartsWith("–")))
+    }
+
+    private fun addTheBeginning() {
+        find(By.text("Anfang ergänzen")).click()
+        find(By.text("Wo bist Du losgegangen?"))
+        Thread.sleep(6_000)
+        picture("15-beginning")
+        // The recorded start is in the middle of the map.
+        val x = device.displayWidth / 2
+        val y = device.displayHeight * 2 / 5
+        device.click(x + device.displayWidth / 5, y)
+        find(By.textContains("km mehr"))
+        Thread.sleep(1_000)
+        device.click(x + device.displayWidth / 4, y - device.displayHeight / 6)
+        Thread.sleep(2_000)
+        picture("16-beginning-tapped")
+        find(By.text("Speichern")).click()
+        find(By.text("Anfang ändern"))
+        find(By.textStartsWith("4,"))
+        find(By.text("Auf der Karte ansehen")).click()
+        find(By.descContains("Den Punkt schieben"))
+        Thread.sleep(6_000)
+        picture("17-offline-map")
+        assertTrue("the climb must be known", !device.hasObject(By.textStartsWith("–")))
+        // From here the way back has to lead to this walk again.
+        find(By.text("Zurück")).click()
+        find(By.text("Meine Wege")).click()
+        find(By.text("Alle Wege auf einer Karte"))
+        picture("18-walks")
     }
 
     private companion object {
