@@ -1,20 +1,24 @@
 package io.github.hofheinz.easywalk.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -22,12 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -45,83 +52,164 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.ui.graphics.drawscope.Fill
 import io.github.hofheinz.easywalk.R
+import io.github.hofheinz.easywalk.core.Hills
 import io.github.hofheinz.easywalk.core.Landmark
-import io.github.hofheinz.easywalk.core.TrackPoint
-import io.github.hofheinz.easywalk.core.distanceM
+import io.github.hofheinz.easywalk.core.storey
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** The hills of a walk with a slider underneath. Both can be dragged. [position] is an index into [points]. */
-@Composable
-fun HillProfile(points: List<TrackPoint>, position: Int, onMove: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val format = rememberFormat()
-    val heights = remember(points) { points.map { it.height ?: 0f } }
-    val along = remember(points) { points.zipWithNext().runningFold(0.0) { sum, (a, b) -> sum + distanceM(a.position, b.position) } }
-    val total = along.last().coerceAtLeast(1.0)
-    val low = heights.min()
-    val high = heights.max()
-    // At least 40 m from bottom to top, so that a flat walk looks flat.
-    val span = max(high - low, 40f)
-    val hint = stringResource(R.string.slide_hint)
-    val here = stringResource(R.string.height_here, format.metres(heights[position].roundToInt()))
-    val label = stringResource(R.string.height_label, format.metres(low.roundToInt()), format.metres(high.roundToInt()))
-    val move by rememberUpdatedState(onMove)
-    fun moveTo(fraction: Float) = move(
-        along.binarySearch(fraction.coerceIn(0f, 1f) * total).let { if (it >= 0) it else (-it - 1).coerceAtMost(points.lastIndex) },
-    )
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.spacedBy(12.dp), Alignment.Bottom) {
-            Text(hint, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-            Text(here, fontWeight = FontWeight.Bold)
-        }
-        Canvas(
-            Modifier.fillMaxWidth().height(150.dp)
-                .semantics {
-                    contentDescription = "$label. $hint"
-                    stateDescription = here
-                    progressBarRangeInfo = ProgressBarRangeInfo((along[position] / total).toFloat(), 0f..1f)
-                    setProgress { moveTo(it); true }
-                }
-                .pointerInput(points) {
-                    val edge = THUMB.toPx() / 2
-                    detectTapGestures { moveTo((it.x - edge) / (size.width - 2 * edge)) }
-                }
-                .pointerInput(points) {
-                    val edge = THUMB.toPx() / 2
-                    detectHorizontalDragGestures { change, _ ->
-                        change.consume()
-                        moveTo((change.position.x - edge) / (size.width - 2 * edge))
-                    }
-                },
-        ) {
-            val edge = THUMB.toPx() / 2
-            val base = size.height - 50.dp.toPx()
-            fun x(i: Int) = edge + (along[i] / total * (size.width - 2 * edge)).toFloat()
-            fun y(i: Int) = base - 6.dp.toPx() - (heights[i] - low) / span * (base - 22.dp.toPx())
-            val top = Path().apply { points.indices.forEach { if (it == 0) moveTo(x(0), y(0)) else lineTo(x(it), y(it)) } }
-            val area = Path().apply {
-                addPath(top)
-                lineTo(x(points.lastIndex), base)
-                lineTo(x(0), base)
+/**
+ * Draws the hills as one mountain from edge to edge, with the shaded sides darker and a flag on the highest
+ * point. [raised] goes from 0 to 1 while the flag is put up.
+ */
+private fun DrawScope.mountain(hills: Hills, x: (Int) -> Float, y: (Int) -> Float, raised: Float = 1f) {
+    val last = hills.heights.lastIndex
+    val ridge = Path().apply {
+        moveTo(0f, y(0))
+        for (i in 0..last) lineTo(x(i), y(i))
+        lineTo(size.width, y(last))
+        lineTo(size.width, size.height)
+        lineTo(0f, size.height)
+        close()
+    }
+    drawPath(ridge, Green)
+    for (d in hills.descents) {
+        val from = x(d.first)
+        val end = d.last == last
+        val to = if (end) size.width else x(d.last)
+        val peak = y(d.first)
+        drawPath(
+            Path().apply {
+                moveTo(from, peak)
+                for (i in d) lineTo(x(i), y(i))
+                if (end) lineTo(to, y(last))
+                lineTo(if (end) to else from + (to - from) * 0.6f, size.height)
+                lineTo(from + (to - from) * 0.14f, size.height)
+                lineTo(from + (to - from) * 0.04f, (peak + size.height) / 2)
                 close()
-            }
-            drawPath(area, GreenPale)
-            drawPath(top, Green, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
-            val at = Offset(x(position), y(position))
-            val slider = size.height - 24.dp.toPx()
-            drawLine(Color(0xFF9DB3A6), Offset(edge / 2, slider), Offset(size.width - edge / 2, slider), 8.dp.toPx(), StrokeCap.Round)
-            drawLine(Ink, Offset(at.x, 0f), Offset(at.x, slider), 2.dp.toPx())
-            drawCircle(Color.White, 10.dp.toPx(), at)
-            drawCircle(Blue, 7.dp.toPx(), at)
-            drawCircle(Color.White, edge, Offset(at.x, slider))
-            drawCircle(Blue, edge - 3.dp.toPx(), Offset(at.x, slider))
+            },
+            DarkGreen,
+        )
+    }
+    if (raised <= 0f) return
+    val foot = Offset(x(hills.top), y(hills.top) + 2.dp.toPx())
+    val tip = foot.y - FLAG.toPx() * raised
+    // Near the right edge the flag blows to the left.
+    val side = if (foot.x > size.width - 40.dp.toPx()) -1 else 1
+    drawLine(Ink, foot, Offset(foot.x, tip), 4.dp.toPx(), StrokeCap.Round)
+    drawPath(
+        Path().apply {
+            moveTo(foot.x + side * 1.dp.toPx(), tip)
+            lineTo(foot.x + side * 30.dp.toPx(), tip + 8.dp.toPx())
+            lineTo(foot.x + side * 1.dp.toPx(), tip + 17.dp.toPx())
+            close()
+        },
+        Red,
+    )
+}
+
+private val FLAG = 30.dp
+
+/** The mountain of a finished walk. It rises, and then the flag goes up. */
+@Composable
+fun WalkMountain(hills: Hills, modifier: Modifier = Modifier) {
+    val format = rememberFormat()
+    val measurer = rememberTextMeasurer()
+    val label = stringResource(R.string.highest_point, format.metres(hills.high.roundToInt()))
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink))
+    val time = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { time.animateTo(1f, tween(1_600, easing = LinearEasing)) }
+    Canvas(modifier.semantics { contentDescription = label }) {
+        val rise = FastOutSlowInEasing.transform((time.value / 0.7f).coerceAtMost(1f))
+        val raised = ((time.value - 0.7f) / 0.3f).coerceIn(0f, 1f)
+        fun px(f: Float) = f / 390 * size.width
+        fun py(f: Float) = f / 178 * size.height
+        drawPath(
+            Path().apply {
+                moveTo(px(150f), size.height)
+                lineTo(px(296f), py(50f)); lineTo(px(332f), py(82f)); lineTo(px(352f), py(70f)); lineTo(px(390f), py(102f))
+                lineTo(px(390f), size.height)
+                close()
+            },
+            DarkYellow,
+        )
+        val foot = size.height * 0.2f
+        val room = size.height - foot - FLAG.toPx() - 4.dp.toPx()
+        val x = { i: Int -> (hills.along[i] / hills.lengthM * size.width).toFloat() }
+        val y = { i: Int -> size.height - (foot + (hills.heights[i] - hills.low) / hills.span * room) * rise }
+        mountain(hills, x, y, raised)
+        if (raised > 0f) {
+            val text = measurer.measure(label, style)
+            val flag = x(hills.top)
+            val right = flag + 38.dp.toPx()
+            val left = if (right + text.size.width < size.width - 8.dp.toPx()) right else flag - text.size.width - 10.dp.toPx()
+            // In the middle of a narrow screen the text fits on neither side.
+            if (left >= 8.dp.toPx()) drawText(text, topLeft = Offset(left, y(hills.top) - FLAG.toPx()), alpha = raised)
         }
     }
 }
 
+/** The hills of a walk with a slider at the bottom. Both can be dragged. [position] is an index into the hills. */
+@Composable
+fun HillProfile(hills: Hills, position: Int, climbM: Int?, onMove: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val format = rememberFormat()
+    val along = hills.along
+    val total = hills.lengthM
+    val hint = stringResource(R.string.slide_hint)
+    val here = stringResource(R.string.height_here, format.metres(hills.heights[position].roundToInt()))
+    val label = stringResource(R.string.height_label, format.metres(hills.low.roundToInt()), format.metres(hills.high.roundToInt()))
+    val move by rememberUpdatedState(onMove)
+    fun moveTo(fraction: Float) = move(
+        along.binarySearch(fraction.coerceIn(0f, 1f) * total).let { if (it >= 0) it else (-it - 1).coerceAtMost(along.lastIndex) },
+    )
+    Surface(modifier.fillMaxWidth(), RoundedCornerShape(20.dp), Yellow, Ink) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).clearAndSetSemantics {}, Arrangement.spacedBy(12.dp), Alignment.Bottom) {
+                Text(hint, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Text(here, fontWeight = FontWeight.Bold)
+            }
+            Canvas(
+                Modifier.fillMaxWidth().height(180.dp)
+                    .semantics {
+                        contentDescription = "$label. $hint"
+                        stateDescription = here
+                        progressBarRangeInfo = ProgressBarRangeInfo((along[position] / total).toFloat(), 0f..1f)
+                        setProgress { moveTo(it); true }
+                    }
+                    .pointerInput(hills) {
+                        val edge = EDGE.toPx()
+                        detectTapGestures { moveTo((it.x - edge) / (size.width - 2 * edge)) }
+                    }
+                    .pointerInput(hills) {
+                        val edge = EDGE.toPx()
+                        detectHorizontalDragGestures { change, _ ->
+                            change.consume()
+                            moveTo((change.position.x - edge) / (size.width - 2 * edge))
+                        }
+                    },
+            ) {
+                val edge = EDGE.toPx()
+                val foot = 58.dp.toPx()
+                val room = size.height - foot - FLAG.toPx() - 6.dp.toPx()
+                val x = { i: Int -> edge + (along[i] / total * (size.width - 2 * edge)).toFloat() }
+                val y = { i: Int -> size.height - foot - (hills.heights[i] - hills.low) / hills.span * room }
+                mountain(hills, x, y)
+                val at = Offset(x(position), y(position))
+                val slider = size.height - 26.dp.toPx()
+                drawLine(Color.White.copy(alpha = 0.45f), Offset(edge, slider), Offset(size.width - edge, slider), 8.dp.toPx(), StrokeCap.Round)
+                drawLine(Color.White, at, Offset(at.x, slider), 2.dp.toPx())
+                drawCircle(Color.White, 10.dp.toPx(), at)
+                drawCircle(Blue, 7.dp.toPx(), at)
+                drawCircle(Color.White, THUMB.toPx() / 2, Offset(at.x, slider))
+                drawCircle(Blue, THUMB.toPx() / 2 - 3.dp.toPx(), Offset(at.x, slider))
+            }
+            storey(climbM)?.let { Text(format.storey(it), Modifier.padding(horizontal = 16.dp, vertical = 12.dp), fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+private val EDGE = 28.dp
 private val THUMB = 32.dp
 
 /** Landmarks drawn to scale next to everything the user has climbed so far. */
@@ -185,25 +273,51 @@ fun LandmarkChart(totalM: Int, landmarks: List<Landmark>, modifier: Modifier = M
     }
 }
 
-/** One column per week, one dot per walk, and open circles up to the goal. The current week is on the right. */
+/** The time on foot in each week, with a line for the goal. All in minutes. The current week is on the right. */
 @Composable
-fun WeekDots(weeks: List<Int>, goal: Int, modifier: Modifier = Modifier) {
+fun WeekBars(weeks: List<Int>, goal: Int, modifier: Modifier = Modifier) {
+    val format = rememberFormat()
+    val measurer = rememberTextMeasurer()
     val now = stringResource(R.string.now)
-    val rows = max(goal, weeks.max()).coerceAtMost(7)
-    Row(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = weeks.joinToString() }) {
-        weeks.forEachIndexed { i, count ->
-            Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-                for (row in rows downTo 1) {
-                    Box(
-                        when {
-                            row <= count -> Modifier.size(24.dp).background(Yellow, CircleShape).border(2.dp, Ink, CircleShape)
-                            row <= goal -> Modifier.size(24.dp).dashedCircle(2.dp)
-                            else -> Modifier.size(24.dp)
-                        },
-                    )
-                }
-                Text(if (i == weeks.lastIndex) now else "", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    val goalText = stringResource(R.string.goal_line)
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = Ink))
+    val values = weeks.joinToString { format.time(it) }
+    Canvas(modifier.fillMaxWidth().height(170.dp).semantics { contentDescription = values }) {
+        val goalLabel = measurer.measure(goalText, style)
+        val nowLabel = measurer.measure(now, style)
+        // The word for the goal has its own space at the right, so that no bar can cover it.
+        val right = size.width - goalLabel.size.width - 8.dp.toPx()
+        val slot = right / weeks.size
+        val base = size.height - nowLabel.size.height - 6.dp.toPx()
+        val top = goalLabel.size.height + 6.dp.toPx()
+        val scale = (base - top) / max(goal * 1.1f, weeks.max().toFloat())
+        val bar = 28.dp.toPx().coerceAtMost(slot * 0.7f)
+        val line = base - goal * scale
+        weeks.forEachIndexed { i, minutes ->
+            if (minutes == 0) return@forEachIndexed
+            val h = (minutes * scale).coerceAtLeast(4.dp.toPx())
+            val left = slot * (i + 0.5f) - bar / 2
+            val round = CornerRadius(6.dp.toPx().coerceAtMost(h))
+            val shape = Path().apply { addRoundRect(RoundRect(left, base - h, left + bar, base, topLeftCornerRadius = round, topRightCornerRadius = round)) }
+            drawPath(shape, Yellow)
+            drawPath(shape, Ink, style = Stroke(2.dp.toPx()))
+        }
+        drawLine(Ink, Offset(0f, base), Offset(right, base), 2.dp.toPx())
+        drawLine(
+            Ink, Offset(0f, line), Offset(right, line), 2.5.dp.toPx(), StrokeCap.Round,
+            PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 5.dp.toPx())),
+        )
+        drawText(goalLabel, topLeft = Offset(size.width - goalLabel.size.width, line - goalLabel.size.height / 2))
+        weeks.forEachIndexed { i, minutes ->
+            val center = slot * (i + 0.5f)
+            if (minutes > 0) {
+                val text = measurer.measure(format.clock(minutes), style)
+                val at = Offset(center - text.size.width / 2, base - (minutes * scale).coerceAtLeast(4.dp.toPx()) - text.size.height - 3.dp.toPx())
+                // A white rim keeps the number readable where the line runs behind it.
+                drawText(text, Color.White, at, drawStyle = Stroke(6.dp.toPx(), join = StrokeJoin.Round))
+                drawText(text, Ink, at, drawStyle = Fill)
             }
+            if (i == weeks.lastIndex) drawText(nowLabel, topLeft = Offset(center - nowLabel.size.width / 2, base + 5.dp.toPx()))
         }
     }
 }

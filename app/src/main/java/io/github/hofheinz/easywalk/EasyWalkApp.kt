@@ -62,10 +62,10 @@ private const val RESUME_WITHIN_MS = 60 * 60_000L
 private const val FILL_ATTEMPTS = 40
 private const val FILL_PAUSE_MS = 31_000L
 
-/** How many walks a week the user is aiming for. */
+/** How many minutes on foot the user is aiming for each week. */
 class WeeklyGoal(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val current = MutableStateFlow(prefs.getInt(KEY, 3))
+    private val current = MutableStateFlow(prefs.getInt(KEY, 60))
 
     val value: StateFlow<Int> = current.asStateFlow()
 
@@ -75,7 +75,9 @@ class WeeklyGoal(context: Context) {
     }
 
     companion object {
-        val RANGE = 1..7
-        private const val KEY = "weekly_goal"
+        const val STEP = 30
+        val RANGE = STEP..7 * 60
+        // "weekly_goal" was the number of walks in the first versions.
+        private const val KEY = "weekly_minutes"
     }
 }

@@ -5,8 +5,8 @@
     <string name="start_label">Spaziergang aufzeichnen</string>
     <string name="home_hint">Schon unterwegs? Einfach auf Los drücken. Den Anfang kannst Du später ergänzen.</string>
     <string name="this_week">Diese Woche</string>
-    <string name="walks_of_goal">%1$d von %2$d geschafft</string>
-    <string name="goal_reached">Ziel erreicht!</string>
+    <string name="time_of_goal">%1$s von %2$s</string>
+    <string name="goal_reached">%1$s, Ziel erreicht!</string>
     <string name="to_landmark">Noch %1$s\u00A0m</string>
     <string name="to_landmark_text">dann ist %1$s geschafft</string>
     <string name="all_landmarks">Du bist höher gestiegen als der Mount Everest!</string>
@@ -30,7 +30,7 @@
     <string name="unit_min">Min.</string>
     <string name="well_done">Gut gemacht!</string>
     <string name="hl_landmark">Alle Spaziergänge zusammen sind jetzt höher als %1$s: %2$s\u00A0m.</string>
-    <string name="hl_goal">Das war Spaziergang Nummer %1$d in dieser Woche. Ziel erreicht!</string>
+    <string name="hl_goal">Diese Woche warst Du schon %1$s unterwegs. Ziel erreicht!</string>
     <string name="hl_first">Der erste Spaziergang ist gespeichert. Ein toller Anfang!</string>
     <string name="hl_longest">Das war Dein bisher längster Spaziergang.</string>
     <string name="hl_climb">So viel bergauf ging es noch bei keinem Spaziergang.</string>
@@ -64,8 +64,9 @@
     <string name="landmark_chart">Deine %1$s Meter im Vergleich: %2$s</string>
     <string name="you">Du</string>
     <string name="next_landmark">Nächstes Ziel: %1$s, noch %2$s\u00A0m.</string>
-    <string name="walks_each_week">Spaziergänge pro Woche</string>
-    <string name="goal">Ziel: %1$d</string>
+    <string name="hours_each_week">Stunden pro Woche</string>
+    <string name="goal_line">Ziel</string>
+    <string name="goal">Ziel: %1$s</string>
     <string name="goal_less">Ziel verringern</string>
     <string name="goal_more">Ziel erhöhen</string>
     <string name="now">Jetzt</string>
@@ -180,5 +181,7 @@
     <string name="fact_forest">Im Wald lässt der Stress nach: Das Stresshormon Cortisol war in Studien dort niedriger als in der Stadt.</string>
     <string name="fact_together">Auch gemeinsam tut Gehen gut: Menschen in Spaziergruppen hatten nach einiger Zeit einen niedrigeren Blutdruck und eine bessere Stimmung.</string>
     <string name="fact_two_hours">Menschen, die pro Woche zwei Stunden im Grünen sind, fühlen sich häufiger gesund und zufrieden. Ob an einem Tag oder verteilt, macht keinen Unterschied.</string>
+    <string name="highest_point">Höchster Punkt: %1$s m</string>
+    <string name="storey">Bergauf war das wie Treppensteigen bis in den %1$s\u00A0Stock.</string>
     <string name="credits">Karten: © basemap.de / BKG (CC BY 4.0), © swisstopo, © OpenStreetMap-Mitwirkende. Höhen: © Mapterhorn und die unter mapterhorn.com/attribution genannten Landesvermessungen.\n\nDie Hinweise nach einem Spaziergang stammen aus veröffentlichten Studien. Sie ersetzen keinen ärztlichen Rat.</string>
 </resources>

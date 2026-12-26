@@ -69,10 +69,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import io.github.hofheinz.easywalk.R
+import io.github.hofheinz.easywalk.WeeklyGoal
 import io.github.hofheinz.easywalk.core.Encouragement
 import io.github.hofheinz.easywalk.core.Feeling
 import io.github.hofheinz.easywalk.core.FeelingRecord
 import io.github.hofheinz.easywalk.core.Highlight
+import io.github.hofheinz.easywalk.core.Hills
 import io.github.hofheinz.easywalk.core.LatLon
 import io.github.hofheinz.easywalk.core.TrackPoint
 import io.github.hofheinz.easywalk.core.WalkSummary
@@ -86,7 +88,7 @@ import kotlin.math.max
 // ---------- Ready ----------
 
 @Composable
-fun HomeScreen(walksThisWeek: Int, goal: Int, totalClimbM: Int, onStart: () -> Unit, onProgress: () -> Unit) {
+fun HomeScreen(minutesThisWeek: Int, goal: Int, totalClimbM: Int, onStart: () -> Unit, onProgress: () -> Unit) {
     val format = rememberFormat()
     val startSize = (LocalConfiguration.current.screenHeightDp * 0.3f).dp.coerceIn(170.dp, 250.dp)
     Column(
@@ -102,7 +104,7 @@ fun HomeScreen(walksThisWeek: Int, goal: Int, totalClimbM: Int, onStart: () -> U
             Spacer(Modifier.height(20.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WeekCard(walksThisWeek, goal)
+            WeekCard(minutesThisWeek, goal)
             Card(onClick = onProgress) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Icon(painterResource(R.drawable.ic_peak), null, Modifier.size(44.dp), tint = Ink)
@@ -221,8 +223,9 @@ private fun Notice(text: String, onClick: (() -> Unit)? = null) = Card(Modifier.
 @Composable
 fun FinishedScreen(
     walk: WalkSummary,
+    hills: Hills?,
     encouragement: Encouragement,
-    walksThisWeek: Int,
+    minutesThisWeek: Int,
     goal: Int,
     onFeeling: (Feeling) -> Unit,
     onMap: () -> Unit,
@@ -240,8 +243,13 @@ fun FinishedScreen(
                 }
                 // With large text on a small screen, the question below matters more than the picture.
                 val height = LocalConfiguration.current.screenHeightDp
-                if (height / LocalDensity.current.fontScale >= 600) Summit(Modifier.fillMaxWidth().height((height * 0.15f).dp.coerceIn(80.dp, 160.dp)))
-                else Spacer(Modifier.height(16.dp))
+                if (height / LocalDensity.current.fontScale >= 600) {
+                    val space = Modifier.fillMaxWidth().height((height * 0.16f).dp.coerceIn(96.dp, 160.dp))
+                    // Without internet the heights are not known yet.
+                    if (hills != null) WalkMountain(hills, space) else Summit(space)
+                } else {
+                    Spacer(Modifier.height(16.dp))
+                }
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), Arrangement.spacedBy(14.dp)) {
                 Stats(
@@ -267,7 +275,7 @@ fun FinishedScreen(
                         Text(format.fact(encouragement.fact, (walk.durationMs / 60_000).toInt()))
                     }
                 }
-                WeekCard(walksThisWeek, goal)
+                WeekCard(minutesThisWeek, goal)
             }
         }
         Column(Modifier.navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(10.dp)) {
@@ -352,7 +360,7 @@ private fun Summit(modifier: Modifier) = Canvas(modifier) {
         }
         close()
     }
-    drawPath(shape(150f, 178f, 296f, 34f, 332f, 70f, 352f, 56f, 390f, 92f, 390f, 178f), Color(0xFFE0AE00))
+    drawPath(shape(150f, 178f, 296f, 34f, 332f, 70f, 352f, 56f, 390f, 92f, 390f, 178f), DarkYellow)
     drawPath(shape(0f, 178f, 58f, 118f, 92f, 138f, 170f, 44f, 212f, 92f, 236f, 80f, 330f, 178f), Green)
     drawPath(shape(170f, 44f, 212f, 92f, 236f, 80f, 330f, 178f, 190f, 178f, 176f, 110f), DarkGreen)
     val x = 170f / 390 * size.width
@@ -374,15 +382,15 @@ fun WalkScreen(
     val format = rememberFormat()
     var asking by rememberSaveable { mutableStateOf(false) }
     val track = remember(points) { points.map { it.position } }
-    val heightsKnown = points.size > 1 && points.all { it.height != null }
-    var position by remember(points.size) { mutableIntStateOf(points.indices.maxByOrNull { points[it].height ?: 0f } ?: 0) }
+    val hills = remember(points) { if (points.all { it.height != null }) Hills.of(points) else null }
+    var position by remember(points.size) { mutableIntStateOf(hills?.top ?: 0) }
     Column(Modifier.fillMaxSize().background(Ground)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val content = remember(points) {
                 val (added, recorded) = points.partition { it.added }
                 MapContent(listOf(recorded.map { it.position }), added = (added + recorded.take(1)).map { it.position })
             }
-            WalkMap(content.copy(marker = if (heightsKnown) track.getOrNull(position) else null), Modifier.fillMaxSize())
+            WalkMap(content.copy(marker = if (hills != null) track.getOrNull(position) else null), Modifier.fillMaxSize())
             BackButton(onBack)
             // Below the back button, which could not be tapped otherwise.
             if (track.isEmpty()) Box(Modifier.statusBarsPadding().padding(top = 72.dp)) { Notice(stringResource(R.string.track_missing)) }
@@ -399,8 +407,8 @@ fun WalkScreen(
                 format.distance(walk.distanceM), format.duration(walk.durationMs), format.climb(walk.climbM),
                 Modifier.padding(horizontal = 8.dp), 30.sp,
             )
-            if (heightsKnown) {
-                HillProfile(points, position, { position = it }, Modifier.padding(horizontal = 8.dp))
+            if (hills != null) {
+                HillProfile(hills, position.coerceIn(hills.heights.indices), walk.climbM, { position = it })
             } else if (track.isNotEmpty()) {
                 Quiet(stringResource(R.string.heights_missing), Modifier.padding(horizontal = 8.dp))
             }
@@ -537,15 +545,15 @@ fun ProgressScreen(totalClimbM: Int, weeks: List<Int>, regular: Weeks?, record: 
             )
         }
         Card {
-            Strong(stringResource(R.string.walks_each_week))
+            Strong(stringResource(R.string.hours_each_week))
             regular?.let { Text(format.weeks(it)) }
             Spacer(Modifier.height(10.dp))
-            WeekDots(weeks, goal)
+            WeekBars(weeks, goal)
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                SquareButton(R.drawable.ic_minus, stringResource(R.string.goal_less), { onGoal(goal - 1) })
-                Strong(stringResource(R.string.goal, goal))
-                SquareButton(R.drawable.ic_plus, stringResource(R.string.goal_more), { onGoal(goal + 1) })
+                SquareButton(R.drawable.ic_minus, stringResource(R.string.goal_less), { onGoal(goal - WeeklyGoal.STEP) })
+                Strong(stringResource(R.string.goal, format.time(goal)))
+                SquareButton(R.drawable.ic_plus, stringResource(R.string.goal_more), { onGoal(goal + WeeklyGoal.STEP) })
             }
         }
         if (record.encouraging) {

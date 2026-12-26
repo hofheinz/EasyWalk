@@ -6,8 +6,8 @@
     <string name="start_label">Start recording a walk</string>
     <string name="home_hint">Already on your way? Just press Start. You can add the beginning later.</string>
     <string name="this_week">This week</string>
-    <string name="walks_of_goal">%1$d of %2$d walks</string>
-    <string name="goal_reached">Goal reached!</string>
+    <string name="time_of_goal">%1$s of %2$s</string>
+    <string name="goal_reached">%1$s, goal reached!</string>
     <string name="to_landmark">%1$s\u00A0m to go</string>
     <string name="to_landmark_text">and you have climbed as high as %1$s</string>
     <string name="all_landmarks">You have climbed higher than Mount Everest!</string>
@@ -31,7 +31,7 @@
     <string name="unit_min">min</string>
     <string name="well_done">Well done!</string>
     <string name="hl_landmark">All your walks together have now climbed higher than %1$s, %2$s\u00A0m.</string>
-    <string name="hl_goal">That was walk number %1$d this week. You have reached your goal!</string>
+    <string name="hl_goal">You have been out for %1$s this week. Goal reached!</string>
     <string name="hl_first">Your first walk is saved. A great start!</string>
     <string name="hl_longest">This was your longest walk so far.</string>
     <string name="hl_climb">You have never climbed so much on one walk.</string>
@@ -65,8 +65,9 @@
     <string name="landmark_chart">Your %1$s metres compared with %2$s</string>
     <string name="you">You</string>
     <string name="next_landmark">Next: %1$s, %2$s\u00A0m to go.</string>
-    <string name="walks_each_week">Walks each week</string>
-    <string name="goal">Goal: %1$d</string>
+    <string name="hours_each_week">Hours each week</string>
+    <string name="goal_line">Goal</string>
+    <string name="goal">Goal: %1$s</string>
     <string name="goal_less">Lower the goal</string>
     <string name="goal_more">Raise the goal</string>
     <string name="now">Now</string>
@@ -181,5 +182,7 @@
     <string name="fact_forest">Stress eases in the forest: in studies, the stress hormone cortisol was lower there than in the city.</string>
     <string name="fact_together">Walking together is good too: after some time, people in walking groups had lower blood pressure and were in a better mood.</string>
     <string name="fact_two_hours">People who spend two hours a week in nature feel healthy and content more often. It makes no difference whether in one day or spread out.</string>
+    <string name="highest_point">Highest point: %1$s m</string>
+    <string name="storey">The climb was like taking the stairs to the %1$s\u00A0floor.</string>
     <string name="credits">Maps: © basemap.de / BKG (CC BY 4.0), © swisstopo, © OpenStreetMap contributors. Heights: © Mapterhorn and the mapping agencies listed at mapterhorn.com/attribution.\n\nThe notes after a walk come from published research. They do not replace medical advice.</string>
 </resources>

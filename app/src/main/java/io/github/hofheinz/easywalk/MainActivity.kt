@@ -38,13 +38,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.hofheinz.easywalk.core.Area
+import io.github.hofheinz.easywalk.core.Hills
 import io.github.hofheinz.easywalk.core.LatLon
 import io.github.hofheinz.easywalk.core.TrackPoint
 import io.github.hofheinz.easywalk.core.WalkSummary
 import io.github.hofheinz.easywalk.core.encouragementFor
 import io.github.hofheinz.easywalk.core.feelingRecord
+import io.github.hofheinz.easywalk.core.minutesPerWeek
 import io.github.hofheinz.easywalk.core.routeHighlight
-import io.github.hofheinz.easywalk.core.walksPerWeek
 import io.github.hofheinz.easywalk.core.weeksFor
 import io.github.hofheinz.easywalk.record.RecordingService
 import io.github.hofheinz.easywalk.ui.AREA_SIDE_M
@@ -116,7 +117,7 @@ internal fun EasyWalk(app: EasyWalkApp) {
     val current = recording
     val all = walks ?: return
     val finished = finishedId?.let { id -> all.find { it.id == id } }
-    val thisWeek = walksPerWeek(all, now, zone, 1).single()
+    val thisWeek = minutesPerWeek(all, now, zone, 1).single()
     val totalClimb = all.sumOf { it.climbM ?: 0 }
 
     if (current != null) {
@@ -149,10 +150,12 @@ internal fun EasyWalk(app: EasyWalkApp) {
             next = route
         }
         BackHandler { leaveTo(Tab.WALK.route) }
+        val points by remember(finished.id) { app.repository.track(finished.id) }.collectAsStateWithLifecycle(emptyList())
         FinishedScreen(
             walk = finished,
+            hills = remember(points) { Hills.of(points) },
             encouragement = remember(finished, all, goal) { encouragementFor(finished, all, goal, zone) },
-            walksThisWeek = thisWeek,
+            minutesThisWeek = thisWeek,
             goal = goal,
             onFeeling = { app.scope.launch { app.repository.setFeeling(finished.id, it) } },
             onMap = { leaveTo("walk/${finished.id}") },
@@ -178,7 +181,7 @@ internal fun EasyWalk(app: EasyWalkApp) {
             TabScaffold(Tab.WALKS, select) { WalksScreen(all, { nav.navigate("walk/$it") }, { nav.navigate("map") }, { nav.navigate("save") }) }
         }
         composable(Tab.PROGRESS.route) {
-            TabScaffold(Tab.PROGRESS, select) { ProgressScreen(totalClimb, walksPerWeek(all, now, zone, 6), weeksFor(all, now, zone), feelingRecord(all), goal, app.goal::set) }
+            TabScaffold(Tab.PROGRESS, select) { ProgressScreen(totalClimb, minutesPerWeek(all, now, zone, 6), weeksFor(all, now, zone), feelingRecord(all), goal, app.goal::set) }
         }
         composable("map") { AllOnMapScreen(all) { nav.popBackStack() } }
         composable("save") {

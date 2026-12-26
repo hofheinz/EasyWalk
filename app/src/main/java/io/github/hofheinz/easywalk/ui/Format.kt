@@ -45,6 +45,15 @@ class Format(private val context: Context, val zone: ZoneId = ZoneId.systemDefau
         }
     }
 
+    /** A time in one piece, such as "35 Min." or "1 Std.". */
+    fun time(minutes: Int): String {
+        if (minutes >= 60 && minutes % 60 == 0) return "${minutes / 60}\u00A0${context.getString(R.string.unit_h)}"
+        return duration(minutes * 60_000L).let { "${it.value}\u00A0${it.unit}" }
+    }
+
+    /** Hours and minutes, such as "0:35". */
+    fun clock(minutes: Int): String = hours(minutes.toLong())
+
     /** The same with the unit written out, for the recording screen. */
     fun longDuration(ms: Long): Quantity {
         val minutes = (ms / 60_000).coerceAtLeast(0)
@@ -129,7 +138,7 @@ class Format(private val context: Context, val zone: ZoneId = ZoneId.systemDefau
         is Highlight.LandmarkReached -> context.getString(R.string.hl_landmark, the(h.landmark), metres(h.landmark.heightM))
         is Highlight.Regular -> weeks(h.weeks)
         Highlight.FirstHour -> context.getString(R.string.hl_first_hour)
-        is Highlight.WeeklyGoalReached -> context.getString(R.string.hl_goal, h.goal)
+        is Highlight.WeeklyGoalReached -> context.getString(R.string.hl_goal, time(h.minutes))
         Highlight.FirstWalk -> context.getString(R.string.hl_first)
         Highlight.LongestWalk -> context.getString(R.string.hl_longest)
         Highlight.MostClimbed -> context.getString(R.string.hl_climb)
@@ -149,6 +158,8 @@ class Format(private val context: Context, val zone: ZoneId = ZoneId.systemDefau
             Praise.WALK -> R.string.praise_walk
         },
     )
+
+    fun storey(n: Int): String = context.getString(R.string.storey, ordinal(n))
 
     fun weeks(w: Weeks): String = when (w) {
         is Weeks.InARow -> context.getString(R.string.weeks_in_a_row, w.weeks)

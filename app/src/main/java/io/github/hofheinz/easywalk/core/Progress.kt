@@ -59,10 +59,17 @@ fun walksPerWeek(walks: List<WalkSummary>, now: Long, zone: ZoneId, weeks: Int):
     return (weeks - 1 downTo 0).map { counts[current.minusWeeks(it.toLong())] ?: 0 }
 }
 
+/** Minutes on foot in each of the last [weeks] weeks, the current week last. Every walk counts, however short. */
+fun minutesPerWeek(walks: List<WalkSummary>, now: Long, zone: ZoneId, weeks: Int): List<Int> {
+    val current = weekStart(now, zone)
+    val time = walks.groupingBy { weekStart(it.startedAt, zone) }.fold(0L) { sum, walk -> sum + walk.durationMs }
+    return (weeks - 1 downTo 0).map { ((time[current.minusWeeks(it.toLong())] ?: 0) / 60_000).toInt() }
+}
+
 /** The one thing worth celebrating after a walk. */
 sealed interface Highlight {
     data class LandmarkReached(val landmark: Landmark) : Highlight
-    data class WeeklyGoalReached(val goal: Int) : Highlight
+    data class WeeklyGoalReached(val minutes: Int) : Highlight
     data object FirstWalk : Highlight
     data object FirstHour : Highlight
     data object LongestWalk : Highlight
@@ -74,7 +81,7 @@ sealed interface Highlight {
 
 /**
  * Picks the highlight for [walk]. Everything is measured against the walker's own past, and nothing is
- * ever said about having done less than before.
+ * ever said about having done less than before. [goal] is in minutes per week.
  */
 fun highlightFor(walk: WalkSummary, all: List<WalkSummary>, goal: Int, zone: ZoneId): Highlight {
     val earlier = all.filter { it.startedAt < walk.startedAt }
@@ -85,14 +92,19 @@ fun highlightFor(walk: WalkSummary, all: List<WalkSummary>, goal: Int, zone: Zon
     val thisWeek = walksPerWeek(earlier + walk, walk.startedAt, zone, 1).single()
     val counted = walk.durationMs >= MIN_COUNTED_MS
     if (walk.durationMs >= HOUR_MS && earlier.none { it.durationMs >= HOUR_MS }) return Highlight.FirstHour
-    // With a goal of one walk this would be the same every week.
-    if (counted && goal > 1 && thisWeek == goal) return Highlight.WeeklyGoalReached(goal)
+    val regular = if (counted && thisWeek == 1) weeksFor(earlier + walk, walk.startedAt, zone) else null
+    // Someone who reaches the goal with a single walk would otherwise read the same every week.
+    if (regular == null) {
+        val before = minutesPerWeek(earlier, walk.startedAt, zone, 1).single()
+        val minutes = minutesPerWeek(earlier + walk, walk.startedAt, zone, 1).single()
+        if (before < goal && minutes >= goal) return Highlight.WeeklyGoalReached(minutes)
+    }
     if (earlier.size >= 3) {
         if (earlier.all { it.distanceM < walk.distanceM }) return Highlight.LongestWalk
         val climb = walk.climbM ?: 0
         if (climb >= 30 && earlier.all { (it.climbM ?: 0) < climb }) return Highlight.MostClimbed
     }
-    if (counted && thisWeek == 1) weeksFor(earlier + walk, walk.startedAt, zone)?.let { return Highlight.Regular(it) }
+    if (regular != null) return Highlight.Regular(regular)
     return routeHighlight(walk, earlier) ?: Highlight.WalkCount(earlier.size + 1)
 }
 

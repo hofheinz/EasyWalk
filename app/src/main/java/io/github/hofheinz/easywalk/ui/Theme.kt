@@ -7,14 +7,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -69,8 +73,10 @@ val Green = Color(0xFF17623F)
 val GreenPale = Color(0xFFCFE3D7)
 val DarkGreen = Color(0xFF0E4229)
 val Yellow = Color(0xFFFFCC00)
+val DarkYellow = Color(0xFFE0AE00)
 val Red = Color(0xFFB3261E)
 val Blue = Color(0xFF1F5C80)
+internal val Track = Color(0xFFE1E9E3)
 val Ground = Color(0xFFF1F5F2)
 val Line = Color(0xFFD3DCD6)
 val Empty = Color(0xFF7C8C83)
@@ -187,23 +193,6 @@ fun Stats(distance: Quantity, duration: Quantity, climb: Quantity, modifier: Mod
     }
 }
 
-/** A filled circle for each walk done and an open one for each still to go. */
-@Composable
-fun GoalCircles(done: Int, goal: Int, modifier: Modifier = Modifier) {
-    val size = if (goal <= 3) 44.dp else if (goal <= 5) 30.dp else 22.dp
-    Row(modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(size / 5)) {
-        repeat(goal) { i ->
-            if (i < done) {
-                Box(Modifier.size(size).background(Yellow, CircleShape), Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_check), null, Modifier.size(size * 0.62f), tint = Ink)
-                }
-            } else {
-                Box(Modifier.size(size).dashedCircle())
-            }
-        }
-    }
-}
-
 fun Modifier.dashedCircle(width: Dp = 2.5.dp) = drawBehind {
     val stroke = width.toPx()
     drawCircle(
@@ -212,18 +201,35 @@ fun Modifier.dashedCircle(width: Dp = 2.5.dp) = drawBehind {
     )
 }
 
+/** The time on foot this week as a bar that fills up. Both numbers are minutes. */
 @Composable
-fun WeekCard(done: Int, goal: Int, modifier: Modifier = Modifier) {
+fun WeekCard(minutes: Int, goal: Int, modifier: Modifier = Modifier) {
+    val format = rememberFormat()
+    val reached = minutes >= goal
     Card(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                Strong(stringResource(R.string.this_week))
-                Quiet(
-                    if (done >= goal) stringResource(R.string.goal_reached)
-                    else stringResource(R.string.walks_of_goal, done, goal),
-                )
+        FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween) {
+            Strong(stringResource(R.string.this_week), Modifier.padding(end = 12.dp))
+            Text(
+                when {
+                    reached -> stringResource(R.string.goal_reached, format.time(minutes))
+                    minutes == 0 -> stringResource(R.string.goal, format.time(goal))
+                    else -> stringResource(R.string.time_of_goal, format.time(minutes), format.time(goal))
+                },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(24.dp).background(Track, CircleShape)) {
+                val share = (minutes.toFloat() / goal).coerceAtMost(1f)
+                if (minutes > 0) Box(Modifier.fillMaxWidth(share).widthIn(min = 24.dp).fillMaxHeight().background(Yellow, CircleShape).border(2.dp, Ink, CircleShape))
             }
-            GoalCircles(done, goal)
+            if (reached) {
+                Box(Modifier.size(36.dp).background(Yellow, CircleShape).border(2.dp, Ink, CircleShape), Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_check), null, Modifier.size(22.dp), tint = Ink)
+                }
+            } else {
+                Box(Modifier.size(36.dp).dashedCircle())
+            }
         }
     }
 }

@@ -22,6 +22,7 @@ import io.github.hofheinz.easywalk.core.Fact
 import io.github.hofheinz.easywalk.core.Feeling
 import io.github.hofheinz.easywalk.core.FeelingRecord
 import io.github.hofheinz.easywalk.core.Highlight
+import io.github.hofheinz.easywalk.core.Hills
 import io.github.hofheinz.easywalk.core.Landmark
 import io.github.hofheinz.easywalk.core.LatLon
 import io.github.hofheinz.easywalk.core.Praise
@@ -112,7 +113,7 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     }
 
     @Test
-    fun home() = shoot("1-home") { TabScaffold(Tab.WALK, {}) { HomeScreen(1, 3, 1744, {}, {}) } }
+    fun home() = shoot("1-home") { TabScaffold(Tab.WALK, {}) { HomeScreen(35, 60, 1744, {}, {}) } }
 
     @Test
     fun recording() = shoot("2-recording") {
@@ -153,9 +154,24 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     @Test
     fun finishedLongestFact() = shoot("3d-longest", finishedScreen(Feeling.SAME, Praise.WALK, Highlight.Regular(Weeks.OfTheLast(9, 10)), Fact.ONE_OR_TWO_DAYS))
 
-    private fun finishedScreen(feeling: Feeling?, praise: Praise, highlight: Highlight, fact: Fact = Fact.IN_ONE_GO, often: Boolean = false): @Composable () -> Unit = {
+    /** As near the coast: hardly any difference in height. */
+    private val flat = points.mapIndexed { i, p -> p.copy(height = 3f + 4 * kotlin.math.sin(i / 15f)) }
+
+    @Test
+    fun finishedFlat() = shoot("3e-flat", finishedScreen(null, Praise.HALF_HOUR, Highlight.WeeklyGoalReached(83), track = flat))
+
+    @Test
+    fun finishedWithoutHeights() = shoot("3f-no-heights", finishedScreen(null, Praise.WALK, Highlight.FirstWalk, track = emptyList()))
+
+    @Test
+    fun walkFlat() = shoot("4c-flat") { WalkScreen(walks[0].copy(climbM = 7), flat, null, {}, {}, {}) }
+
+    private fun finishedScreen(
+        feeling: Feeling?, praise: Praise, highlight: Highlight, fact: Fact = Fact.IN_ONE_GO, often: Boolean = false, track: List<TrackPoint> = points,
+    ): @Composable () -> Unit = {
         FinishedScreen(
-            walks[if (praise == Praise.HOUR) 0 else 1].copy(feeling = feeling), Encouragement(praise, highlight, FeelingRecord(17, 20), often, fact), 2, 3, {}, {}, {}, {},
+            walks[if (praise == Praise.HOUR) 0 else 1].copy(feeling = feeling), Hills.of(track),
+            Encouragement(praise, highlight, FeelingRecord(17, 20), often, fact), 83, 60, {}, {}, {}, {},
         )
     }
 
@@ -164,7 +180,7 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
         val feeling = mutableStateOf<Feeling?>(null)
         show {
             val encouragement = Encouragement(Praise.WALK, Highlight.FirstWalk, FeelingRecord(0, 0), false, null)
-            FinishedScreen(walks[0].copy(feeling = feeling.value), encouragement, 1, 3, { feeling.value = it }, {}, {}, {})
+            FinishedScreen(walks[0].copy(feeling = feeling.value), Hills.of(points), encouragement, 35, 60, { feeling.value = it }, {}, {}, {})
         }
         val german = name.startsWith("de")
         fun tap(de: String, en: String) = compose.onNodeWithText(if (german) de else en).performScrollTo().performClick()
@@ -186,7 +202,7 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     fun walks() = shoot("5-walks") { TabScaffold(Tab.WALKS, {}) { WalksScreen(walks, {}, {}, {}) } }
 
     @Test
-    fun progress() = shoot("6-progress") { TabScaffold(Tab.PROGRESS, {}) { ProgressScreen(1840, listOf(1, 2, 2, 3, 2, 2), Weeks.InARow(6), FeelingRecord(17, 20), 3, {}) } }
+    fun progress() = shoot("6-progress") { TabScaffold(Tab.PROGRESS, {}) { ProgressScreen(1840, listOf(25, 48, 0, 70, 125, 35), Weeks.OfTheLast(9, 10), FeelingRecord(17, 20), 60, {}) } }
 
     private val area = Area.around(LatLon(50.45, 9.93), 15_000.0)
 

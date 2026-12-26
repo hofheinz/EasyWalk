@@ -66,19 +66,20 @@ class EncouragementTest {
     fun `the first walk of a week is about regularity`() {
         val past = inWeeks(0, 1, 2)
         val next = walk("2027-01-26T10:00", km = 1.0)
-        assertEquals(Highlight.Regular(Weeks.InARow(4)), highlightFor(next, past + next, 3, zone))
+        assertEquals(Highlight.Regular(Weeks.InARow(4)), highlightFor(next, past + next, 60, zone))
         val second = walk("2027-01-28T10:00", km = 1.0)
-        assertEquals(Highlight.WalkCount(5), highlightFor(second, past + next + second, 3, zone))
-        assertEquals("a goal of one is reached every week", Highlight.Regular(Weeks.InARow(4)), highlightFor(next, past + next, 1, zone))
+        assertEquals(Highlight.WalkCount(5), highlightFor(second, past + next + second, 90, zone))
+        assertEquals(Highlight.WeeklyGoalReached(70), highlightFor(second, past + next + second, 60, zone))
+        assertEquals("the goal reached with a single walk is not repeated every week", Highlight.Regular(Weeks.InARow(4)), highlightFor(next, past + next, 30, zone))
     }
 
     @Test
     fun `the first hour is something special`() {
         val past = inWeeks(0, 1, 2)
         val hour = walk("2027-01-26T10:00", minutes = 61)
-        assertEquals(Highlight.FirstHour, highlightFor(hour, past + hour, 3, zone))
+        assertEquals(Highlight.FirstHour, highlightFor(hour, past + hour, 60, zone))
         val again = walk("2027-01-27T10:00", minutes = 61)
-        assertNotEquals(Highlight.FirstHour, highlightFor(again, past + hour + again, 3, zone))
+        assertNotEquals(Highlight.FirstHour, highlightFor(again, past + hour + again, 60, zone))
     }
 
     @Test

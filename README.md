@@ -3,9 +3,14 @@
 An Android app for recording walks and enjoying them afterwards. It is made for people who do not use
 many apps: one big button starts a walk, one big button ends it. English and German.
 
-**Install the current test version:** open
-[EasyWalk.apk](https://github.com/hofheinz/EasyWalk/releases/download/preview/EasyWalk.apk) on an Android
-phone (Android 8 or newer) and confirm that the browser may install apps.
+**Install:** scan this code with an Android phone (Android 8 or newer), or open
+[EasyWalk.apk](https://github.com/hofheinz/EasyWalk/releases/latest/download/EasyWalk.apk) on it. Then open the downloaded
+file and confirm that the browser may install apps. [Steps in German](https://github.com/hofheinz/EasyWalk/releases/latest)
+
+<img src="docs/install.png" width="220" alt="QR code for downloading the app">
+
+The newest state of the main branch, which may have rough edges, is in the
+[preview](https://github.com/hofheinz/EasyWalk/releases/tag/preview).
 
 ## What it does
 
@@ -13,10 +18,12 @@ phone (Android 8 or newer) and confirm that the browser may install apps.
 - Lets people add the beginning later if they pressed Start late: they tap on the map where they set out. That part is
   drawn as a dashed line, and its time is estimated from their speed on the rest of the walk.
 - Shows the walk on a detailed map. Dragging along the hill profile moves a dot along the path.
+- Draws the hills of each walk as the mountain that was climbed, with a flag on the highest point, and tells how many floors
+  of stairs that would be. A flat walk looks flat.
 - Stores the map of an area on the phone, up to 20 km wide, for walks without internet.
 - Counts the metres climbed over all walks and compares them with real landmarks, from Cologne Cathedral
   (157 m) to Mount Everest (8,849 m).
-- Shows a weekly goal as circles to fill. The user picks the goal, three walks to begin with.
+- Has a weekly goal for the time on foot, one hour to begin with. Every minute counts, in as many walks as one likes.
 - Picks one thing to celebrate after each walk. Half an hour is good, an hour is a serious achievement. It never says that
   a walk was shorter or slower than before.
 - Counts weeks and not days ("In 9 of the last 10 weeks"), does not point out a missed week, and welcomes people back

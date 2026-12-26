@@ -15,6 +15,7 @@ import io.github.hofheinz.easywalk.core.highlightFor
 import io.github.hofheinz.easywalk.core.isSameRoute
 import io.github.hofheinz.easywalk.core.landmarksAround
 import io.github.hofheinz.easywalk.core.lengthM
+import io.github.hofheinz.easywalk.core.minutesPerWeek
 import io.github.hofheinz.easywalk.core.nextLandmark
 import io.github.hofheinz.easywalk.core.simplify
 import io.github.hofheinz.easywalk.core.walksPerWeek
@@ -158,6 +159,7 @@ class CoreTest {
             walk(4, "2026-10-08T12:00", minutes = 2),
         )
         assertEquals(listOf(0, 1, 2), walksPerWeek(walks, time("2026-10-08T20:00"), zone, 3))
+        assertEquals("every minute counts", listOf(0, 60, 122), minutesPerWeek(walks, time("2026-10-08T20:00"), zone, 3))
     }
 
     @Test
@@ -178,7 +180,7 @@ class CoreTest {
             walk(2, "2026-09-02T10:00", climb = 10),
             walk(3, "2026-09-15T10:00", climb = 10),
         )
-        fun after(walk: WalkSummary, earlier: List<WalkSummary> = past) = highlightFor(walk, earlier + walk, 3, zone)
+        fun after(walk: WalkSummary, earlier: List<WalkSummary> = past) = highlightFor(walk, earlier + walk, 150, zone)
         assertEquals(Highlight.FirstWalk, after(walk(9, "2026-10-01T10:00"), emptyList()))
         assertEquals(Highlight.LandmarkReached(Landmark.COLOGNE_CATHEDRAL), after(walk(9, "2026-10-01T10:00", climb = 40)))
         assertEquals(Highlight.LongestWalk, after(walk(9, "2026-10-01T10:00", km = 12.0, climb = 0)))
@@ -187,7 +189,7 @@ class CoreTest {
         assertEquals(Highlight.RouteAgain(2, 0), after(walk(9, "2026-10-01T10:00", minutes = 75, climb = 0, line = route)))
         assertEquals(Highlight.WalkCount(4), after(walk(9, "2026-10-01T10:00", climb = null)))
         val busyWeek = past + walk(4, "2026-09-28T10:00", climb = 0) + walk(5, "2026-09-29T10:00", climb = 0)
-        assertEquals(Highlight.WeeklyGoalReached(3), after(walk(9, "2026-10-01T10:00", climb = 0), busyWeek))
+        assertEquals(Highlight.WeeklyGoalReached(180), after(walk(9, "2026-10-01T10:00", climb = 0), busyWeek))
     }
 
     @Test
