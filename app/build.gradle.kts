@@ -18,7 +18,9 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.$versionCode"
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            // Every processor type needs its own copy of the map engine. All phones have one of these two.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (providers.gradleProperty("emulator").isPresent) abiFilters += "x86_64"
         }
     }
 
@@ -36,6 +38,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            ndk { abiFilters += "x86_64" }
         }
         release {
             isMinifyEnabled = true
@@ -54,6 +57,11 @@ android {
     androidResources {
         generateLocaleConfig = true
         localeFilters += listOf("en", "de")
+    }
+
+    packaging {
+        // Compresses the map engine, which is nearly all of the app. Android unpacks it when installing.
+        jniLibs.useLegacyPackaging = true
     }
 
     buildFeatures {

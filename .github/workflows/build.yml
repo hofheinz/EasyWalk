@@ -60,6 +60,8 @@ jobs:
         map: [opengl, vulkan]
     env:
       ORG_GRADLE_PROJECT_map: ${{ matrix.map }}
+      # Adds the map engine for the emulator's processor, which phones do not need.
+      ORG_GRADLE_PROJECT_emulator: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
