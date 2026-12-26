@@ -1,4 +1,4 @@
-package io.github.hofheinz.easywalk
+package io.github.hofheinz.easywalk.smoketest
 
 import android.content.Context
 import android.content.Intent
@@ -8,7 +8,6 @@ import android.location.provider.ProviderProperties
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -25,19 +24,18 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Walks a loop above Gersfeld in the Rhön, a rural part of Germany, on a real Android system: with the
+ * Operates the app from outside, like a person would. Walks a loop above Gersfeld in the Rhön, a rural part of Germany, on a real Android system: with the
  * real recording service, maps and elevation data. Only the GPS positions are made up. German texts.
  */
 @RunWith(AndroidJUnit4::class)
-@SdkSuppress(minSdkVersion = 33)
 class SmokeTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context: Context = instrumentation.targetContext
+    private val context: Context = instrumentation.context
     private val device = UiDevice.getInstance(instrumentation)
     private val gps = context.getSystemService(LocationManager::class.java)
 
     private fun shell(command: String) {
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { while (it.read() >= 0) Unit }
     }
 
     private fun picture(name: String) = shell("screencap -p /sdcard/Download/easywalk-$name.png")
@@ -51,9 +49,9 @@ class SmokeTest {
 
     @Before
     fun prepare() {
-        val app = context.packageName
-        shell("appops set $app android:mock_location allow")
-        shell("cmd locale set-app-locales $app --locales de-DE")
+        shell("appops set ${context.packageName} android:mock_location allow")
+        shell("pm clear $APP")
+        shell("cmd locale set-app-locales $APP --locales de-DE")
         shell("settings put system font_scale 1.0")
         shell("rm -f /sdcard/Download/easywalk-failure.png")
         gps.addTestProvider(
@@ -87,7 +85,7 @@ class SmokeTest {
     @Test
     fun recordAWalkAndLookAtIt() {
         context.startActivity(
-            context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+            context.packageManager.getLaunchIntentForPackage(APP)!!
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
         find(By.text("Bereit für einen Spaziergang?"))
@@ -144,6 +142,7 @@ class SmokeTest {
     }
 
     private companion object {
+        const val APP = "io.github.hofheinz.easywalk.preview"
         const val STEPS = 210
     }
 }

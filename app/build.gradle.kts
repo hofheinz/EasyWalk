@@ -17,7 +17,6 @@ android {
         targetSdk = 37
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.$versionCode"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -51,9 +50,6 @@ android {
             matchingFallbacks += "release"
         }
     }
-
-    // The smoke test runs against the build that people download: -PtestBuildType=preview
-    testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
 
     androidResources {
         generateLocaleConfig = true
@@ -104,9 +100,4 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.junit)
     debugImplementation(libs.compose.ui.test.manifest)
-
-    androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation(libs.androidx.test.rules)
-    androidTestImplementation(libs.androidx.test.junit)
-    androidTestImplementation(libs.androidx.test.uiautomator)
 }

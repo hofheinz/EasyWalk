@@ -44,10 +44,11 @@ Needs JDK 21 and the Android SDK.
 
 | Folder | Content |
 |---|---|
-| `core` | GPS filter, climb, goals and highlights. Plain Kotlin without Android |
-| `data` | Database and elevation tiles |
-| `record` | The recording service |
-| `ui` | Screens, charts and the map |
+| `app/…/core` | GPS filter, climb, goals and highlights. Plain Kotlin without Android |
+| `app/…/data` | Database and elevation tiles |
+| `app/…/record` | The recording service |
+| `app/…/ui` | Screens, charts and the map |
+| `smoketest` | A walk recorded on an emulated phone, as a separate program |
 
 Texts are in `app/src/main/res/values` (English) and `values-de` (German). The German texts avoid "ß" so
 that they suit Switzerland as well.

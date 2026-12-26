@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "EasyWalk"
 include(":app")
+include(":smoketest")
