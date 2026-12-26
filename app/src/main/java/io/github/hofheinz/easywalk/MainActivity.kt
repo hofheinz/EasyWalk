@@ -110,7 +110,7 @@ private fun EasyWalk(app: EasyWalkApp) {
             onFinish = {
                 app.scope.launch {
                     finishedId = app.recorder.finish(System.currentTimeMillis())
-                    app.repository.fillMissingHeights()
+                    app.fillMissingHeights()
                 }
             },
         )

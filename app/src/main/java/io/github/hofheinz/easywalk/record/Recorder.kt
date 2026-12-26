@@ -59,7 +59,9 @@ class Recorder(private val repository: WalkRepository) {
         val before = current.value ?: return@withLock
         val accepted = filter.add(time, lat, lon, accuracyM) ?: return@withLock
         val point = repository.addPoint(before.walkId, accepted)
-        val points = before.points + point
+        // Back in an area with internet: look up what is missing so far.
+        val signalIsBack = point.height != null && before.points.isNotEmpty() && before.points.last().height == null
+        val points = if (signalIsBack) repository.fillHeights(before.walkId) else before.points + point
         // GPS drifts, especially indoors, so a few metres do not mean that someone is walking.
         val moved = before.stayedAt == null || distanceM(before.stayedAt, point.position) > STAY_M
         current.value = before.copy(

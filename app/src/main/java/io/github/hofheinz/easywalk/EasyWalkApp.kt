@@ -10,7 +10,9 @@ import io.github.hofheinz.easywalk.data.WalkRepository
 import io.github.hofheinz.easywalk.record.Recorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +29,7 @@ class EasyWalkApp : Application() {
     }
     val recorder by lazy { Recorder(repository) }
     val goal by lazy { WeeklyGoal(this) }
+    private var filling: Job? = null
 
     /**
      * Whether a walk was cut off a short while ago and should go on. One that was cut off longer ago is
@@ -40,12 +43,21 @@ class EasyWalkApp : Application() {
         return false
     }
 
+    /** Keeps trying for a while, because the internet often comes back on the way home. */
     fun fillMissingHeights() {
-        scope.launch { repository.fillMissingHeights() }
+        if (filling?.isActive == true) return
+        filling = scope.launch {
+            repeat(FILL_ATTEMPTS) {
+                if (repository.fillMissingHeights()) return@launch
+                delay(FILL_PAUSE_MS)
+            }
+        }
     }
 }
 
 private const val RESUME_WITHIN_MS = 60 * 60_000L
+private const val FILL_ATTEMPTS = 40
+private const val FILL_PAUSE_MS = 31_000L
 
 /** How many walks a week the user is aiming for. */
 class WeeklyGoal(context: Context) {

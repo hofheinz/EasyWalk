@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +32,7 @@ class TerrainTest {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     private val requests = CopyOnWriteArrayList<String>()
     private var status: (zoom: String) -> Int = { 200 }
+    @Volatile private var delayMs = 0L
     private val crete = LatLon(35.3, 24.8)
 
     /** Every tile is flat: 113 m high at level 13 and 112 m at level 12. */
@@ -44,6 +46,7 @@ class TerrainTest {
                     .apply { eraseColor(Color.rgb(128, 100 + zoom.toInt(), 0)) }
                     .compress(Bitmap.CompressFormat.PNG, 100, it)
             }.toByteArray()
+            Thread.sleep(delayMs)
             val code = status(zoom)
             exchange.sendResponseHeaders(code, if (code == 200) body.size.toLong() else -1)
             if (code == 200) exchange.responseBody.write(body)
@@ -78,5 +81,18 @@ class TerrainTest {
         status = { if (it == "13") 503 else 200 }
         assertNull(terrain().heightAt(crete))
         assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `a slow download does not hold up the walk`() = runBlocking {
+        delayMs = 1_500
+        val terrain = Terrain(folder.root, "http://127.0.0.1:${server.address.port}/{z}/{x}/{y}.webp", patienceMs = 200)
+        val began = System.nanoTime()
+        repeat(20) { assertNull(terrain.heightAt(crete)) }
+        val waited = (System.nanoTime() - began) / 1_000_000
+        assertTrue("waited $waited ms", waited < 1_000)
+        Thread.sleep(2_500)
+        assertEquals(113f, terrain.heightAt(crete)!!, 0.01f)
+        assertEquals("one download is enough", 1, requests.size)
     }
 }

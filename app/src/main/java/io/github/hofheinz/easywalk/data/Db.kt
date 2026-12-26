@@ -48,8 +48,11 @@ interface WalkDao {
     @Query("SELECT * FROM walks WHERE id = :id")
     suspend fun walk(id: Long): WalkRow?
 
-    @Query("SELECT id FROM walks WHERE endedAt IS NOT NULL AND climbM IS NULL ORDER BY startedAt DESC")
-    suspend fun withoutClimb(): List<Long>
+    @Query(
+        "SELECT id FROM walks WHERE endedAt IS NOT NULL AND " +
+            "EXISTS (SELECT 1 FROM points WHERE walkId = walks.id AND height IS NULL) ORDER BY startedAt DESC",
+    )
+    suspend fun withMissingHeights(): List<Long>
 
     @Insert
     suspend fun insert(walk: WalkRow): Long

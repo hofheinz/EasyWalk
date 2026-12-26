@@ -17,9 +17,12 @@ import androidx.test.uiautomator.Until
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -47,8 +50,29 @@ class SmokeTest {
         return found
     }
 
+    /** The emulator sometimes starts without a working connection. Then there is no map to look at. */
+    private fun waitForInternet() {
+        repeat(24) { attempt ->
+            val connected = runCatching {
+                val connection = URL("https://tiles.mapterhorn.com/12/2160/1385.webp").openConnection() as HttpURLConnection
+                connection.connectTimeout = 5_000
+                connection.readTimeout = 5_000
+                connection.responseCode == 200
+            }.getOrDefault(false)
+            if (connected) return
+            if (attempt % 6 == 5) {
+                shell("svc wifi disable")
+                Thread.sleep(2_000)
+                shell("svc wifi enable")
+            }
+            Thread.sleep(3_000)
+        }
+        fail("the emulator has no internet")
+    }
+
     @Before
     fun prepare() {
+        waitForInternet()
         shell("appops set ${context.packageName} android:mock_location allow")
         shell("pm clear $APP")
         shell("cmd locale set-app-locales $APP --locales de-DE")
@@ -119,9 +143,9 @@ class SmokeTest {
         find(By.text("Ja, beenden")).click()
         find(By.text("Gut gemacht!"))
         find(By.textStartsWith("3,"))
-        assertTrue("the climb must be known", !device.hasObject(By.textStartsWith("–")))
         Thread.sleep(1_000)
         picture("5-finished")
+        assertTrue("the climb must be known", !device.hasObject(By.textStartsWith("–")))
 
         find(By.text("Auf der Karte ansehen")).click()
         find(By.text("Zurück"))

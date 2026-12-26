@@ -4,10 +4,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import io.github.hofheinz.easywalk.core.LatLon
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -30,15 +35,32 @@ fun interface HeightSource {
  * One tile covers about 3 km, so a walk needs only a few. They are kept on the phone.
  *
  * Where a country has no laser scans, the finest level does not exist and the next one is used.
+ *
+ * With a weak signal a download can take long. It then carries on by itself, and the height counts as
+ * unknown for now, so that recording and finishing a walk never have to wait for it.
  */
-class Terrain(private val dir: File, private val urlTemplate: String = TILES) : HeightSource {
+class Terrain(private val dir: File, private val urlTemplate: String = TILES, private val patienceMs: Long = 3_000) :
+    HeightSource {
     private val decoded = LruCache<String, Bitmap>(6)
     private val lock = Mutex()
     private val missing = mutableSetOf<String>()
+    private val downloads = mutableMapOf<String, Deferred<Result>>()
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var offlineUntil = 0L
 
+    private enum class Result { DONE, NO_SUCH_TILE, FAILED }
+
+    private class NoSuchTile : Exception()
+
     override suspend fun heightAt(p: LatLon): Float? = withContext(Dispatchers.IO) {
-        ZOOMS.firstNotNullOfOrNull { heightAt(p, it) }
+        for (zoom in ZOOMS) {
+            try {
+                return@withContext heightAt(p, zoom)
+            } catch (_: NoSuchTile) {
+                // Try the next coarser one.
+            }
+        }
+        null
     }
 
     private suspend fun heightAt(p: LatLon, zoom: Int): Float? {
@@ -64,9 +86,23 @@ class Terrain(private val dir: File, private val urlTemplate: String = TILES) : 
     private suspend fun tile(zoom: Int, x: Int, y: Int): Bitmap? = lock.withLock {
         val key = "$zoom-$x-$y"
         decoded.get(key)?.let { return it }
-        if (key in missing) return null
+        if (key in missing) throw NoSuchTile()
         val file = File(dir, "$key.webp")
-        if (!file.exists() && !download(key, file)) return null
+        if (!file.exists()) {
+            when (fetch(key, file)) {
+                Result.DONE -> Unit
+                Result.NO_SUCH_TILE -> {
+                    missing += key
+                    throw NoSuchTile()
+                }
+                Result.FAILED -> {
+                    // No signal is normal on a walk. Wait a little instead of trying again for every GPS fix.
+                    offlineUntil = System.currentTimeMillis() + RETRY_MS
+                    return null
+                }
+                null -> return null
+            }
+        }
         val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inScaled = false })
         if (bitmap == null || bitmap.width != TILE_PX || bitmap.height != TILE_PX) {
             file.delete()
@@ -76,9 +112,23 @@ class Terrain(private val dir: File, private val urlTemplate: String = TILES) : 
         bitmap
     }
 
-    private fun download(key: String, file: File): Boolean {
-        val now = System.currentTimeMillis()
-        if (now < offlineUntil) return false
+    /** Null if there is no answer yet. Each download is waited for only once. */
+    private suspend fun fetch(key: String, file: File): Result? {
+        val running = downloads[key]
+        val result = if (running != null) {
+            if (!running.isCompleted) return null
+            running.await()
+        } else {
+            if (System.currentTimeMillis() < offlineUntil) return null
+            val started = background.async { download(key, file) }
+            downloads[key] = started
+            withTimeoutOrNull(patienceMs) { started.await() } ?: return null
+        }
+        downloads.remove(key)
+        return result
+    }
+
+    private fun download(key: String, file: File): Result {
         val (z, x, y) = key.split("-")
         val url = urlTemplate.replace("{z}", z).replace("{x}", x).replace("{y}", y)
         return try {
@@ -86,22 +136,21 @@ class Terrain(private val dir: File, private val urlTemplate: String = TILES) : 
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
             try {
-                if (connection.responseCode == 404) {
-                    missing += key
-                    return false
+                when (connection.responseCode) {
+                    200 -> {
+                        dir.mkdirs()
+                        val part = File(dir, "${file.name}.part")
+                        connection.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+                        if (part.renameTo(file)) Result.DONE else Result.FAILED
+                    }
+                    404 -> Result.NO_SUCH_TILE
+                    else -> Result.FAILED
                 }
-                if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-                dir.mkdirs()
-                val part = File(dir, "${file.name}.part")
-                connection.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
-                part.renameTo(file)
             } finally {
                 connection.disconnect()
             }
         } catch (_: IOException) {
-            // No signal is normal on a walk. Wait a little instead of trying again for every GPS fix.
-            offlineUntil = now + RETRY_MS
-            false
+            Result.FAILED
         }
     }
 

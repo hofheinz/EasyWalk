@@ -4,6 +4,8 @@
     <!-- To play back a walk instead of real GPS. -->
     <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" tools:ignore="MockLocation,ProtectedPermissions" />
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <queries>
         <package android:name="io.github.hofheinz.easywalk.preview" />
     </queries>

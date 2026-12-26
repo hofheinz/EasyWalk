@@ -215,6 +215,9 @@ fun FinishedScreen(walk: WalkSummary, highlight: Highlight, walksThisWeek: Int, 
                     format.distance(walk.distanceM), format.duration(walk.durationMs), format.climb(walk.climbM),
                     Modifier.padding(horizontal = 8.dp),
                 )
+                if (walk.climbM == null && walk.distanceM > 0) {
+                    Quiet(stringResource(R.string.heights_missing), Modifier.padding(horizontal = 8.dp))
+                }
                 WeekCard(walksThisWeek, goal)
             }
         }

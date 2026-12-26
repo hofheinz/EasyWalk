@@ -42,17 +42,19 @@ class WalkRepository(private val dao: WalkDao, private val heights: HeightSource
         dao.finish(walkId, endedAt, lengthM(line), climbM(points.map { it.height }), Polyline.encode(simplify(line, 6.0)))
     }
 
-    /** Looks up heights that were missing because there was no internet during the walk. */
-    suspend fun fillMissingHeights() = fillLock.withLock {
-        for (walkId in dao.withoutClimb()) {
-            val points = dao.points(walkId)
-            if (points.size < 2) continue
-            for (p in points.filter { it.height == null }) {
-                val height = heights.heightAt(LatLon(p.lat, p.lon)) ?: return@withLock
-                dao.setHeight(p.id, height)
-            }
-            climbM(dao.points(walkId).map { it.height })?.let { dao.setClimb(walkId, it) }
-        }
+    /** Looks up the heights that a walk still lacks and returns all of its points. */
+    suspend fun fillHeights(walkId: Long): List<TrackPoint> = dao.points(walkId).map { row ->
+        val height = row.height ?: heights.heightAt(LatLon(row.lat, row.lon))?.also { dao.setHeight(row.id, it) }
+        row.point().copy(height = height)
+    }
+
+    /** Completes walks that lack heights because there was no internet. Returns whether nothing is missing any more. */
+    suspend fun fillMissingHeights(): Boolean = fillLock.withLock {
+        dao.withMissingHeights().map { walkId ->
+            val found = fillHeights(walkId).map { it.height }
+            climbM(found)?.let { dao.setClimb(walkId, it) }
+            null !in found
+        }.all { it }
     }
 
     suspend fun delete(walkId: Long) = dao.delete(walkId)

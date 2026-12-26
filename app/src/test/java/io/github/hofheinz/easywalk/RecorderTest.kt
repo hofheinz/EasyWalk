@@ -101,6 +101,35 @@ class RecorderTest {
     }
 
     @Test
+    fun fillsInTheClimbDuringTheWalkWhenTheInternetIsBack() = runBlocking {
+        online = false
+        val recorder = Recorder(repository)
+        recorder.startOrResume(0)
+        recorder.walkNorth(0, 10)
+        assertNull(recorder.recording.value!!.climbM)
+        online = true
+        recorder.finish(recorder.walkNorth(10, 20))
+        assertEquals(180.0, repository.walks.first().single().climbM!!.toDouble(), 6.0)
+        assertTrue("nothing is left to do", repository.fillMissingHeights())
+    }
+
+    @Test
+    fun completesShortGapsInTheHeights() = runBlocking {
+        val recorder = Recorder(repository)
+        recorder.startOrResume(0)
+        recorder.walkNorth(0, 19)
+        online = false
+        recorder.finish(recorder.walkNorth(19, 20))
+        val walk = repository.walks.first().single()
+        assertTrue("a short gap does not hide the climb", walk.climbM != null)
+        assertTrue(repository.track(walk.id).first().any { it.height == null })
+        assertTrue("still offline", !repository.fillMissingHeights())
+        online = true
+        assertTrue(repository.fillMissingHeights())
+        assertTrue(repository.track(walk.id).first().none { it.height == null })
+    }
+
+    @Test
     fun aWalkWithoutGpsIsStillSaved() = runBlocking {
         val recorder = Recorder(repository)
         recorder.startOrResume(0)
