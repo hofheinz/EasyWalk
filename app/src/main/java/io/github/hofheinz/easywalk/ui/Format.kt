@@ -2,8 +2,11 @@ package io.github.hofheinz.easywalk.ui
 
 import android.content.Context
 import io.github.hofheinz.easywalk.R
+import io.github.hofheinz.easywalk.core.Fact
 import io.github.hofheinz.easywalk.core.Highlight
 import io.github.hofheinz.easywalk.core.Landmark
+import io.github.hofheinz.easywalk.core.Praise
+import io.github.hofheinz.easywalk.core.Weeks
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.YearMonth
@@ -124,6 +127,8 @@ class Format(private val context: Context, val zone: ZoneId = ZoneId.systemDefau
 
     fun highlight(h: Highlight): String = when (h) {
         is Highlight.LandmarkReached -> context.getString(R.string.hl_landmark, the(h.landmark), metres(h.landmark.heightM))
+        is Highlight.Regular -> weeks(h.weeks)
+        Highlight.FirstHour -> context.getString(R.string.hl_first_hour)
         is Highlight.WeeklyGoalReached -> context.getString(R.string.hl_goal, h.goal)
         Highlight.FirstWalk -> context.getString(R.string.hl_first)
         Highlight.LongestWalk -> context.getString(R.string.hl_longest)
@@ -134,5 +139,45 @@ class Format(private val context: Context, val zone: ZoneId = ZoneId.systemDefau
             else "$again ${resources.getQuantityString(R.plurals.quicker, h.minutesQuicker, h.minutesQuicker)}"
         }
         is Highlight.WalkCount -> context.getString(R.string.hl_count, ordinal(h.count))
+    }
+
+    fun praise(p: Praise): String = context.getString(
+        when (p) {
+            Praise.WELCOME_BACK -> R.string.praise_welcome_back
+            Praise.HOUR -> R.string.praise_hour
+            Praise.HALF_HOUR -> R.string.well_done
+            Praise.WALK -> R.string.praise_walk
+        },
+    )
+
+    fun weeks(w: Weeks): String = when (w) {
+        is Weeks.InARow -> context.getString(R.string.weeks_in_a_row, w.weeks)
+        is Weeks.OfTheLast -> context.getString(R.string.weeks_of_the_last, w.weeks, w.of)
+        is Weeks.InTotal -> context.getString(R.string.weeks_in_total, w.weeks)
+    }
+
+    /** What research says, for a walk of [minutes]. */
+    fun fact(fact: Fact, minutes: Int): String = when (fact) {
+        Fact.IN_ONE_GO -> context.getString(R.string.fact_in_one_go)
+        Fact.MOOD -> context.getString(R.string.fact_mood)
+        Fact.WHO_MINUTES -> context.getString(R.string.fact_who_minutes, minutes)
+        Fact.AFTER_A_MEAL -> context.getString(R.string.fact_after_a_meal)
+        Fact.CALVES -> context.getString(R.string.fact_calves)
+        Fact.DAYLIGHT -> context.getString(R.string.fact_daylight)
+        Fact.MEMORY -> context.getString(R.string.fact_memory)
+        Fact.BIRDS -> context.getString(R.string.fact_birds)
+        Fact.KNEES -> context.getString(R.string.fact_knees)
+        Fact.A_LITTLE_MORE -> context.getString(R.string.fact_a_little_more)
+        Fact.DOWNHILL -> context.getString(R.string.fact_downhill)
+        Fact.BACK -> context.getString(R.string.fact_back)
+        Fact.IDEAS -> context.getString(R.string.fact_ideas)
+        Fact.ONE_OR_TWO_DAYS -> context.getString(R.string.fact_one_or_two_days)
+        Fact.BLOOD_PRESSURE -> context.getString(R.string.fact_blood_pressure)
+        Fact.AMAZEMENT -> context.getString(R.string.fact_amazement)
+        Fact.SLEEP -> context.getString(R.string.fact_sleep)
+        Fact.TALKING -> context.getString(R.string.fact_talking)
+        Fact.FOREST -> context.getString(R.string.fact_forest)
+        Fact.TOGETHER -> context.getString(R.string.fact_together)
+        Fact.TWO_HOURS -> context.getString(R.string.fact_two_hours)
     }
 }

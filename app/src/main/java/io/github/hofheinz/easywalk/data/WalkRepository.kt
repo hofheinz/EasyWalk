@@ -1,5 +1,6 @@
 package io.github.hofheinz.easywalk.data
 
+import io.github.hofheinz.easywalk.core.Feeling
 import io.github.hofheinz.easywalk.core.LatLon
 import io.github.hofheinz.easywalk.core.Polyline
 import io.github.hofheinz.easywalk.core.TrackPoint
@@ -87,9 +88,11 @@ class WalkRepository(private val dao: WalkDao, private val heights: HeightSource
         climbM(fillHeights(walkId).map { it.height })?.let { dao.setClimb(walkId, it) }
     }
 
+    suspend fun setFeeling(walkId: Long, feeling: Feeling) = fillLock.withLock { dao.setFeeling(walkId, feeling.stored) }
+
     suspend fun delete(walkId: Long) = dao.delete(walkId)
 }
 
 private fun PointRow.point() = TrackPoint(time, lat, lon, height, added)
 
-private fun WalkRow.summary() = WalkSummary(id, startedAt, endedAt ?: startedAt, distanceM, climbM, Polyline.decode(line), addedMs)
+private fun WalkRow.summary() = WalkSummary(id, startedAt, endedAt ?: startedAt, distanceM, climbM, Polyline.decode(line), addedMs, Feeling.of(feeling))

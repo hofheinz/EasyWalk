@@ -41,9 +41,11 @@ import io.github.hofheinz.easywalk.core.Area
 import io.github.hofheinz.easywalk.core.LatLon
 import io.github.hofheinz.easywalk.core.TrackPoint
 import io.github.hofheinz.easywalk.core.WalkSummary
-import io.github.hofheinz.easywalk.core.highlightFor
+import io.github.hofheinz.easywalk.core.encouragementFor
+import io.github.hofheinz.easywalk.core.feelingRecord
 import io.github.hofheinz.easywalk.core.routeHighlight
 import io.github.hofheinz.easywalk.core.walksPerWeek
+import io.github.hofheinz.easywalk.core.weeksFor
 import io.github.hofheinz.easywalk.record.RecordingService
 import io.github.hofheinz.easywalk.ui.AREA_SIDE_M
 import io.github.hofheinz.easywalk.ui.AllOnMapScreen
@@ -149,9 +151,10 @@ internal fun EasyWalk(app: EasyWalkApp) {
         BackHandler { leaveTo(Tab.WALK.route) }
         FinishedScreen(
             walk = finished,
-            highlight = remember(finished, all, goal) { highlightFor(finished, all, goal, zone) },
+            encouragement = remember(finished, all, goal) { encouragementFor(finished, all, goal, zone) },
             walksThisWeek = thisWeek,
             goal = goal,
+            onFeeling = { app.scope.launch { app.repository.setFeeling(finished.id, it) } },
             onMap = { leaveTo("walk/${finished.id}") },
             onBeginning = { addingBeginning = true },
             onDone = { leaveTo(Tab.WALK.route) },
@@ -175,7 +178,7 @@ internal fun EasyWalk(app: EasyWalkApp) {
             TabScaffold(Tab.WALKS, select) { WalksScreen(all, { nav.navigate("walk/$it") }, { nav.navigate("map") }, { nav.navigate("save") }) }
         }
         composable(Tab.PROGRESS.route) {
-            TabScaffold(Tab.PROGRESS, select) { ProgressScreen(totalClimb, walksPerWeek(all, now, zone, 6), goal, app.goal::set) }
+            TabScaffold(Tab.PROGRESS, select) { ProgressScreen(totalClimb, walksPerWeek(all, now, zone, 6), weeksFor(all, now, zone), feelingRecord(all), goal, app.goal::set) }
         }
         composable("map") { AllOnMapScreen(all) { nav.popBackStack() } }
         composable("save") {

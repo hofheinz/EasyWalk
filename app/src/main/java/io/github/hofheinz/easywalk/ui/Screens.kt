@@ -2,7 +2,9 @@ package io.github.hofheinz.easywalk.ui
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,12 +33,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,16 +62,21 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import io.github.hofheinz.easywalk.R
+import io.github.hofheinz.easywalk.core.Encouragement
+import io.github.hofheinz.easywalk.core.Feeling
+import io.github.hofheinz.easywalk.core.FeelingRecord
 import io.github.hofheinz.easywalk.core.Highlight
 import io.github.hofheinz.easywalk.core.LatLon
 import io.github.hofheinz.easywalk.core.TrackPoint
 import io.github.hofheinz.easywalk.core.WalkSummary
+import io.github.hofheinz.easywalk.core.Weeks
 import io.github.hofheinz.easywalk.core.landmarksAround
 import io.github.hofheinz.easywalk.core.nextLandmark
 import io.github.hofheinz.easywalk.record.Recording
@@ -209,9 +221,10 @@ private fun Notice(text: String, onClick: (() -> Unit)? = null) = Card(Modifier.
 @Composable
 fun FinishedScreen(
     walk: WalkSummary,
-    highlight: Highlight,
+    encouragement: Encouragement,
     walksThisWeek: Int,
     goal: Int,
+    onFeeling: (Feeling) -> Unit,
     onMap: () -> Unit,
     onBeginning: () -> Unit,
     onDone: () -> Unit,
@@ -221,19 +234,38 @@ fun FinishedScreen(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth().background(Yellow).statusBarsPadding()) {
                 Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp)) {
-                    Heading(stringResource(R.string.well_done), size = 40.sp)
+                    Heading(format.praise(encouragement.praise), size = 38.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text(format.highlight(highlight), fontSize = 22.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold)
+                    Text(format.highlight(encouragement.highlight), fontSize = 22.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Summit(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.23f).dp.coerceIn(100.dp, 200.dp)))
+                // With large text on a small screen, the question below matters more than the picture.
+                val height = LocalConfiguration.current.screenHeightDp
+                if (height / LocalDensity.current.fontScale >= 600) Summit(Modifier.fillMaxWidth().height((height * 0.15f).dp.coerceIn(80.dp, 160.dp)))
+                else Spacer(Modifier.height(16.dp))
             }
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp), Arrangement.spacedBy(18.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), Arrangement.spacedBy(14.dp)) {
                 Stats(
                     format.distance(walk.distanceM), format.duration(walk.durationMs), format.climb(walk.climbM),
                     Modifier.padding(horizontal = 8.dp),
                 )
                 if (walk.climbM == null && walk.distanceM > 0) {
                     Quiet(stringResource(R.string.heights_missing), Modifier.padding(horizontal = 8.dp))
+                }
+                // After the answer, the reply and the fact should both be visible, also with large text.
+                val reply = remember { BringIntoViewRequester() }
+                val fact = remember { BringIntoViewRequester() }
+                LaunchedEffect(walk.feeling) {
+                    if (walk.feeling == null) return@LaunchedEffect
+                    withFrameNanos {}
+                    reply.bringIntoView()
+                    if (encouragement.fact != null && walk.feeling != Feeling.WORSE) fact.bringIntoView()
+                }
+                FeelingCard(walk.feeling, encouragement, onFeeling, Modifier.bringIntoViewRequester(reply))
+                if (encouragement.fact != null && walk.feeling != Feeling.WORSE) {
+                    Card(Modifier.bringIntoViewRequester(fact)) {
+                        Strong(stringResource(R.string.good_to_know))
+                        Text(format.fact(encouragement.fact, (walk.durationMs / 60_000).toInt()))
+                    }
                 }
                 WeekCard(walksThisWeek, goal)
             }
@@ -247,6 +279,65 @@ fun FinishedScreen(
                 }
                 BigButton(stringResource(R.string.done), onDone, Modifier.weight(1f), Ink, outlined = true, height = 64.dp, size = 20.sp)
             }
+        }
+    }
+}
+
+private val Feeling.icon
+    get() = when (this) {
+        Feeling.BETTER -> R.drawable.ic_feeling_better
+        Feeling.SAME -> R.drawable.ic_feeling_same
+        Feeling.WORSE -> R.drawable.ic_feeling_worse
+    }
+
+/** One tap, and nobody has to answer. The reply takes the place of the question. */
+@Composable
+private fun FeelingCard(feeling: Feeling?, encouragement: Encouragement, onFeeling: (Feeling) -> Unit, modifier: Modifier) {
+    var changing by rememberSaveable { mutableStateOf(false) }
+    Card(modifier) {
+        if (feeling == null || changing) {
+            Strong(stringResource(R.string.feeling_question))
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (f in Feeling.entries) FeelingButton(f, Modifier.weight(1f)) { changing = false; onFeeling(f) }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(feeling.icon), null, Modifier.size(48.dp))
+                Column(Modifier.weight(1f)) {
+                    val reply = when (feeling) {
+                        Feeling.BETTER -> R.string.reply_better
+                        Feeling.SAME -> R.string.reply_same
+                        Feeling.WORSE -> if (encouragement.oftenWorse) R.string.reply_often_worse else R.string.reply_worse
+                    }
+                    if (feeling == Feeling.WORSE) Text(stringResource(reply)) else Strong(stringResource(reply))
+                    val record = encouragement.record
+                    if (record.encouraging && feeling != Feeling.WORSE) Text(stringResource(R.string.feeling_record, record.better, record.answered))
+                    Text(
+                        stringResource(R.string.change),
+                        Modifier.clickable(role = Role.Button) { changing = true }.padding(top = 8.dp, bottom = 8.dp, end = 24.dp),
+                        color = Muted, fontSize = 16.sp, textDecoration = TextDecoration.Underline,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeelingButton(feeling: Feeling, modifier: Modifier, onClick: () -> Unit) {
+    val label = when (feeling) {
+        Feeling.BETTER -> R.string.feeling_better
+        Feeling.SAME -> R.string.feeling_same
+        Feeling.WORSE -> R.string.feeling_worse
+    }
+    Surface(onClick, modifier, shape = RoundedCornerShape(16.dp), color = Ground) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+            Image(painterResource(feeling.icon), null, Modifier.size(44.dp))
+            Text(
+                stringResource(label), fontWeight = FontWeight.Bold, maxLines = 1, autoSize = TextAutoSize.StepBased(11.sp, 17.sp),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -426,7 +517,7 @@ fun AllOnMapScreen(walks: List<WalkSummary>, onBack: () -> Unit) {
 // ---------- Progress ----------
 
 @Composable
-fun ProgressScreen(totalClimbM: Int, weeks: List<Int>, goal: Int, onGoal: (Int) -> Unit) {
+fun ProgressScreen(totalClimbM: Int, weeks: List<Int>, regular: Weeks?, record: FeelingRecord, goal: Int, onGoal: (Int) -> Unit) {
     val format = rememberFormat()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp),
@@ -447,6 +538,7 @@ fun ProgressScreen(totalClimbM: Int, weeks: List<Int>, goal: Int, onGoal: (Int) 
         }
         Card {
             Strong(stringResource(R.string.walks_each_week))
+            regular?.let { Text(format.weeks(it)) }
             Spacer(Modifier.height(10.dp))
             WeekDots(weeks, goal)
             Spacer(Modifier.height(10.dp))
@@ -454,6 +546,14 @@ fun ProgressScreen(totalClimbM: Int, weeks: List<Int>, goal: Int, onGoal: (Int) 
                 SquareButton(R.drawable.ic_minus, stringResource(R.string.goal_less), { onGoal(goal - 1) })
                 Strong(stringResource(R.string.goal, goal))
                 SquareButton(R.drawable.ic_plus, stringResource(R.string.goal_more), { onGoal(goal + 1) })
+            }
+        }
+        if (record.encouraging) {
+            Card {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(Feeling.BETTER.icon), null, Modifier.size(48.dp))
+                    Strong(stringResource(R.string.feeling_record, record.better, record.answered))
+                }
             }
         }
         Text(stringResource(R.string.credits), Modifier.padding(horizontal = 8.dp), color = Muted, fontSize = 13.sp, lineHeight = 18.sp)

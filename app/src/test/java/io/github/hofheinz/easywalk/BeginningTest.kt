@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.hofheinz.easywalk.core.Feeling
 import io.github.hofheinz.easywalk.core.LatLon
 import io.github.hofheinz.easywalk.core.WalkSummary
 import io.github.hofheinz.easywalk.core.cornersOf
@@ -113,10 +114,15 @@ class BeginningTest {
         assertEquals(0, routeHighlight(quick.copy(addedMs = 5 * 60_000L), listOf(last))!!.minutesQuicker)
     }
 
-    /** Walks from the first published version have to be there after the update. */
+    /** Walks from every published version have to be there after the update. */
     @Test
-    fun opensTheDatabaseOfTheFirstVersion() = runBlocking {
-        val schema = JSONObject(File("schemas/io.github.hofheinz.easywalk.data.WalkDb/1.json").readText()).getJSONObject("database")
+    fun opensTheDatabaseOfTheFirstVersion() = opensDatabase(1, "7, 1000, 601000, 834.5, 12, ''", "")
+
+    @Test
+    fun opensTheDatabaseOfTheSecondVersion() = opensDatabase(2, "7, 1000, 601000, 834.5, 12, '', 0", ", 0")
+
+    private fun opensDatabase(version: Int, walkRow: String, pointEnd: String) = runBlocking {
+        val schema = JSONObject(File("schemas/io.github.hofheinz.easywalk.data.WalkDb/$version.json").readText()).getJSONObject("database")
         val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
             val tables = schema.getJSONArray("entities")
@@ -127,9 +133,9 @@ class BeginningTest {
                 table.optJSONArray("indices")?.let { for (j in 0 until it.length()) run(it.getJSONObject(j).getString("createSql")) }
             }
             schema.getJSONArray("setupQueries").let { for (i in 0 until it.length()) old.execSQL(it.getString(i)) }
-            old.execSQL("INSERT INTO walks VALUES (7, 1000, 601000, 834.5, 12, '')")
-            old.execSQL("INSERT INTO points VALUES (1, 7, 1000, 50.0, 9.0, 100.5), (2, 7, 601000, 50.0075, 9.0, NULL)")
-            old.version = 1
+            old.execSQL("INSERT INTO walks VALUES ($walkRow)")
+            old.execSQL("INSERT INTO points VALUES (1, 7, 1000, 50.0, 9.0, 100.5$pointEnd), (2, 7, 601000, 50.0075, 9.0, NULL$pointEnd)")
+            old.version = version
         }
         val updated = Room.databaseBuilder(context, WalkDb::class.java, "old.db").build()
         val repository = WalkRepository(updated.walks(), heights)
@@ -140,7 +146,10 @@ class BeginningTest {
         val points = repository.track(7).first()
         assertEquals(listOf(100.5f, null), points.map { it.height })
         assertTrue(points.none { it.added })
+        assertNull(walk.feeling)
+        repository.setFeeling(7, Feeling.BETTER)
         repository.setBeginning(7, corners)
+        assertEquals("a new beginning keeps the answer", Feeling.BETTER, repository.walks.first().single().feeling)
         assertTrue(repository.track(7).first().any { it.added })
         updated.close()
     }

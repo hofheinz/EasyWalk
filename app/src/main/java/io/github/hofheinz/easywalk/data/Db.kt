@@ -27,6 +27,8 @@ data class WalkRow(
     val line: String = "",
     /** By how much [startedAt] was moved back for a beginning that was added later. */
     @ColumnInfo(defaultValue = "0") val addedMs: Long = 0,
+    /** How the user felt afterwards, see Feeling. Null if there was no answer. */
+    val feeling: Int? = null,
 )
 
 @Entity(
@@ -89,6 +91,9 @@ interface WalkDao {
     @Query("DELETE FROM points WHERE walkId = :walkId AND time > :time")
     suspend fun deletePointsAfter(walkId: Long, time: Long)
 
+    @Query("UPDATE walks SET feeling = :feeling WHERE id = :walkId")
+    suspend fun setFeeling(walkId: Long, feeling: Int?)
+
     @Update
     suspend fun update(walk: WalkRow)
 
@@ -106,7 +111,7 @@ interface WalkDao {
     }
 }
 
-@Database(entities = [WalkRow::class, PointRow::class], version = 2, autoMigrations = [AutoMigration(1, 2)])
+@Database(entities = [WalkRow::class, PointRow::class], version = 3, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)])
 abstract class WalkDb : RoomDatabase() {
     abstract fun walks(): WalkDao
 }

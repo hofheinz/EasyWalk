@@ -3,38 +3,49 @@ package io.github.hofheinz.easywalk
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.hofheinz.easywalk.core.Area
+import io.github.hofheinz.easywalk.core.Encouragement
+import io.github.hofheinz.easywalk.core.Fact
+import io.github.hofheinz.easywalk.core.Feeling
+import io.github.hofheinz.easywalk.core.FeelingRecord
 import io.github.hofheinz.easywalk.core.Highlight
 import io.github.hofheinz.easywalk.core.Landmark
 import io.github.hofheinz.easywalk.core.LatLon
+import io.github.hofheinz.easywalk.core.Praise
 import io.github.hofheinz.easywalk.core.TrackPoint
 import io.github.hofheinz.easywalk.core.WalkSummary
+import io.github.hofheinz.easywalk.core.Weeks
+import io.github.hofheinz.easywalk.data.SavedArea
 import io.github.hofheinz.easywalk.record.Recording
+import io.github.hofheinz.easywalk.ui.BeginningScreen
+import io.github.hofheinz.easywalk.ui.Connection
 import io.github.hofheinz.easywalk.ui.EasyWalkTheme
 import io.github.hofheinz.easywalk.ui.FinishedScreen
 import io.github.hofheinz.easywalk.ui.HomeScreen
-import io.github.hofheinz.easywalk.ui.BeginningScreen
-import io.github.hofheinz.easywalk.ui.Connection
 import io.github.hofheinz.easywalk.ui.LocalMapStandIn
-import io.github.hofheinz.easywalk.ui.SaveMapScreen
-import io.github.hofheinz.easywalk.data.SavedArea
 import io.github.hofheinz.easywalk.ui.ProgressScreen
 import io.github.hofheinz.easywalk.ui.RecordingScreen
+import io.github.hofheinz.easywalk.ui.SaveMapScreen
 import io.github.hofheinz.easywalk.ui.Tab
 import io.github.hofheinz.easywalk.ui.TabScaffold
 import io.github.hofheinz.easywalk.ui.WalkScreen
 import io.github.hofheinz.easywalk.ui.WalksScreen
+import kotlin.math.cos
+import kotlin.math.sin
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,8 +56,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDateTime
 import java.time.ZoneId
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** Draws every screen in both languages, also on a small phone with large text. Pictures go to app/build/screens. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -133,7 +142,39 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     }
 
     @Test
-    fun finished() = shoot("3-finished") { FinishedScreen(walks[0], Highlight.LandmarkReached(Landmark.RIGI), 2, 3, {}, {}, {}) }
+    fun finished() = shoot("3-finished", finishedScreen(null, Praise.HOUR, Highlight.LandmarkReached(Landmark.RIGI)))
+
+    @Test
+    fun finishedBetter() = shoot("3b-better", finishedScreen(Feeling.BETTER, Praise.HALF_HOUR, Highlight.Regular(Weeks.InARow(5)), Fact.WHO_MINUTES))
+
+    @Test
+    fun finishedWorse() = shoot("3c-worse", finishedScreen(Feeling.WORSE, Praise.WELCOME_BACK, Highlight.WalkCount(12), often = true))
+
+    @Test
+    fun finishedLongestFact() = shoot("3d-longest", finishedScreen(Feeling.SAME, Praise.WALK, Highlight.Regular(Weeks.OfTheLast(9, 10)), Fact.ONE_OR_TWO_DAYS))
+
+    private fun finishedScreen(feeling: Feeling?, praise: Praise, highlight: Highlight, fact: Fact = Fact.IN_ONE_GO, often: Boolean = false): @Composable () -> Unit = {
+        FinishedScreen(
+            walks[if (praise == Praise.HOUR) 0 else 1].copy(feeling = feeling), Encouragement(praise, highlight, FeelingRecord(17, 20), often, fact), 2, 3, {}, {}, {}, {},
+        )
+    }
+
+    @Test
+    fun answersAndChangesTheAnswer() {
+        val feeling = mutableStateOf<Feeling?>(null)
+        show {
+            val encouragement = Encouragement(Praise.WALK, Highlight.FirstWalk, FeelingRecord(0, 0), false, null)
+            FinishedScreen(walks[0].copy(feeling = feeling.value), encouragement, 1, 3, { feeling.value = it }, {}, {}, {})
+        }
+        val german = name.startsWith("de")
+        fun tap(de: String, en: String) = compose.onNodeWithText(if (german) de else en).performScrollTo().performClick()
+        tap("Schlechter", "Worse")
+        assertEquals(Feeling.WORSE, feeling.value)
+        tap("Ändern", "Change")
+        tap("Besser", "Better")
+        assertEquals(Feeling.BETTER, feeling.value)
+        compose.onNodeWithText(if (german) "Schön!" else "Lovely!").assertExists()
+    }
 
     @Test
     fun walk() = shoot("4-walk") { WalkScreen(walks[0], points, Highlight.RouteAgain(5, 4), {}, {}, {}) }
@@ -145,7 +186,7 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     fun walks() = shoot("5-walks") { TabScaffold(Tab.WALKS, {}) { WalksScreen(walks, {}, {}, {}) } }
 
     @Test
-    fun progress() = shoot("6-progress") { TabScaffold(Tab.PROGRESS, {}) { ProgressScreen(1840, listOf(1, 2, 2, 3, 2, 2), 3, {}) } }
+    fun progress() = shoot("6-progress") { TabScaffold(Tab.PROGRESS, {}) { ProgressScreen(1840, listOf(1, 2, 2, 3, 2, 2), Weeks.InARow(6), FeelingRecord(17, 20), 3, {}) } }
 
     private val area = Area.around(LatLon(50.45, 9.93), 15_000.0)
 

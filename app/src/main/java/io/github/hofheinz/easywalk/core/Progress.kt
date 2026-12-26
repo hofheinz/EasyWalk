@@ -16,6 +16,7 @@ data class WalkSummary(
     val line: List<LatLon> = emptyList(),
     /** How much of the time is estimated, for a beginning that was added later. */
     val addedMs: Long = 0,
+    val feeling: Feeling? = null,
 ) {
     val durationMs get() = endedAt - startedAt
 }
@@ -63,8 +64,10 @@ sealed interface Highlight {
     data class LandmarkReached(val landmark: Landmark) : Highlight
     data class WeeklyGoalReached(val goal: Int) : Highlight
     data object FirstWalk : Highlight
+    data object FirstHour : Highlight
     data object LongestWalk : Highlight
     data object MostClimbed : Highlight
+    data class Regular(val weeks: Weeks) : Highlight
     data class RouteAgain(val times: Int, val minutesQuicker: Int) : Highlight
     data class WalkCount(val count: Int) : Highlight
 }
@@ -80,12 +83,16 @@ fun highlightFor(walk: WalkSummary, all: List<WalkSummary>, goal: Int, zone: Zon
     Landmark.entries.lastOrNull { it.heightM in (climbBefore + 1)..climbNow }?.let { return Highlight.LandmarkReached(it) }
     if (earlier.isEmpty()) return Highlight.FirstWalk
     val thisWeek = walksPerWeek(earlier + walk, walk.startedAt, zone, 1).single()
-    if (walk.durationMs >= MIN_COUNTED_MS && thisWeek == goal) return Highlight.WeeklyGoalReached(goal)
+    val counted = walk.durationMs >= MIN_COUNTED_MS
+    if (walk.durationMs >= HOUR_MS && earlier.none { it.durationMs >= HOUR_MS }) return Highlight.FirstHour
+    // With a goal of one walk this would be the same every week.
+    if (counted && goal > 1 && thisWeek == goal) return Highlight.WeeklyGoalReached(goal)
     if (earlier.size >= 3) {
         if (earlier.all { it.distanceM < walk.distanceM }) return Highlight.LongestWalk
         val climb = walk.climbM ?: 0
         if (climb >= 30 && earlier.all { (it.climbM ?: 0) < climb }) return Highlight.MostClimbed
     }
+    if (counted && thisWeek == 1) weeksFor(earlier + walk, walk.startedAt, zone)?.let { return Highlight.Regular(it) }
     return routeHighlight(walk, earlier) ?: Highlight.WalkCount(earlier.size + 1)
 }
 

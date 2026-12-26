@@ -17,10 +17,17 @@ phone (Android 8 or newer) and confirm that the browser may install apps.
 - Counts the metres climbed over all walks and compares them with real landmarks, from Cologne Cathedral
   (157 m) to Mount Everest (8,849 m).
 - Shows a weekly goal as circles to fill. The user picks the goal, three walks to begin with.
-- Picks one thing to celebrate after each walk. It never says that a walk was shorter or slower than before.
+- Picks one thing to celebrate after each walk. Half an hour is good, an hour is a serious achievement. It never says that
+  a walk was shorter or slower than before.
+- Counts weeks and not days ("In 9 of the last 10 weeks"), does not point out a missed week, and welcomes people back
+  after a break.
+- Asks after a walk how the user feels, for one optional tap, and later shows how often walking helped.
+- Tells one thing that research says about walking, if it fits the walk. All sentences and their sources are in
+  [docs/good-to-know.md](docs/good-to-know.md). **A doctor has not checked them yet.**
 - Notices a forgotten recording, asks after 20 minutes without movement, and ends the walk after an hour.
 
-Walks are stored on the phone only. There is no account and no server.
+Walks and answers are stored on the phone. There is no account and no server. If the user has switched on Android's own
+backup, they are part of it, so that they move to a new phone.
 
 ## Maps and elevation
 
@@ -51,7 +58,7 @@ Needs JDK 21 and the Android SDK.
 
 | Folder | Content |
 |---|---|
-| `app/…/core` | GPS filter, climb, goals and highlights. Plain Kotlin without Android |
+| `app/…/core` | GPS filter, climb, goals, highlights and encouragement. Plain Kotlin without Android |
 | `app/…/data` | Database, elevation tiles, map addresses and stored areas |
 | `app/…/record` | The recording service |
 | `app/…/ui` | Screens, charts and the map |
