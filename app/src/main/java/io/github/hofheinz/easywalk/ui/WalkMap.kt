@@ -6,11 +6,13 @@ import android.view.View
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -61,11 +63,15 @@ fun WalkMap(tracks: List<List<LatLon>>, marker: LatLon?, modifier: Modifier = Mo
     LocalMapStandIn.current?.let { return it(tracks, marker, modifier) }
     val context = LocalContext.current
     val label = stringResource(R.string.map_label)
-    val inset = with(LocalDensity.current) { 56.dp.roundToPx() }
+    val density = LocalDensity.current
+    val inset = with(density) { 56.dp.roundToPx() }
+    // Below the clock and the back button.
+    val topInset = WindowInsets.statusBars.getTop(density) + with(density) { 92.dp.roundToPx() }
     val controller = remember {
         MapLibre.getInstance(context)
         MapController(MapView(context).apply { onCreate(null) }, inset)
     }
+    controller.topInset = topInset
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event -> controller.onLifecycle(event) }
@@ -87,6 +93,7 @@ fun WalkMap(tracks: List<List<LatLon>>, marker: LatLon?, modifier: Modifier = Mo
 }
 
 private class MapController(val view: MapView, private val inset: Int) {
+    var topInset = inset
     private var map: MapLibreMap? = null
     private var style: Style? = null
     private var region: Region? = null
@@ -178,7 +185,10 @@ private class MapController(val view: MapView, private val inset: Int) {
             map.moveCamera(CameraUpdateFactory.newLatLngZoom(first, 15.0))
         } else {
             val bounds = LatLngBounds.Builder().includes(all.map { LatLng(it.lat, it.lon) }).build()
-            map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, inset))
+            // On a very small map the margins must leave room for the walk.
+            val shrink = minOf(1f, 0.5f * view.height / (topInset + inset))
+            val side = (inset * shrink).toInt()
+            map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, side, (topInset * shrink).toInt(), side, side))
             if (map.cameraPosition.zoom > 16) map.moveCamera(CameraUpdateFactory.zoomTo(16.0))
         }
     }
