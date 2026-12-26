@@ -71,7 +71,7 @@
     <string name="goal_more">Ziel erhöhen</string>
     <string name="now">Jetzt</string>
     <string name="permission_title">Darf EasyWalk GPS nutzen?</string>
-    <string name="permission_text">EasyWalk braucht GPS, um Deinen Weg auf der Karte zu zeichnen. Deine Spaziergänge bleiben auf diesem Handy.\n\nGleich fragt das Handy nach. Bitte „Genau“ und „Bei Nutzung der App“ wählen.</string>
+    <string name="permission_text">EasyWalk braucht GPS, um Deinen Weg auf der Karte zu zeichnen. Deine Spaziergänge werden auf diesem Handy gespeichert, ohne Konto und ohne Server.\n\nGleich fragt das Handy nach. Bitte „Genau“ und „Bei Nutzung der App“ wählen.</string>
     <string name="permission_ok">Weiter</string>
     <string name="permission_settings_text">EasyWalk darf das genaue GPS noch nicht nutzen. Bitte die Einstellungen öffnen, auf „Berechtigungen“ und dann auf „Standort“ tippen und es erlauben.</string>
     <string name="open_settings">Einstellungen öffnen</string>

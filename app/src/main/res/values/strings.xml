@@ -72,7 +72,7 @@
     <string name="goal_more">Raise the goal</string>
     <string name="now">Now</string>
     <string name="permission_title">May EasyWalk use GPS?</string>
-    <string name="permission_text">EasyWalk needs GPS to draw your path on the map. Your walks stay on this phone.\n\nThe phone will ask you next. Please choose “Precise” and “While using the app”.</string>
+    <string name="permission_text">EasyWalk needs GPS to draw your path on the map. Your walks are stored on this phone, without an account or a server.\n\nThe phone will ask you next. Please choose “Precise” and “While using the app”.</string>
     <string name="permission_ok">Continue</string>
     <string name="permission_settings_text">EasyWalk is not allowed to use precise GPS yet. Please open the settings, tap “Permissions”, then “Location”, and allow it.</string>
     <string name="open_settings">Open settings</string>
