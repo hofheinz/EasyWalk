@@ -28,9 +28,10 @@ data class SavedArea(val id: Long, val area: Area, val progress: Float, val byte
 
 /** Prepares the map library. Has to be called before anything else of it is used. */
 fun prepareMaps(context: Context) {
+    MapLibre.getInstance(context.applicationContext)
+    // Only possible once the library knows the app.
     if (!prepared) HttpRequestUtil.setOkHttpClient(MapServer.client())
     prepared = true
-    MapLibre.getInstance(context.applicationContext)
 }
 
 private var prepared = false

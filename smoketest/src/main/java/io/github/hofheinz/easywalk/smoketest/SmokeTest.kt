@@ -41,7 +41,7 @@ class SmokeTest {
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { while (it.read() >= 0) Unit }
     }
 
-    private fun picture(name: String) = shell("screencap -p /sdcard/Download/easywalk-$name.png")
+    private fun picture(name: String) = shell("screencap -p /data/local/tmp/easywalk-$name.png")
 
     private fun find(selector: BySelector, seconds: Int = 20): UiObject2 {
         val found = device.wait(Until.findObject(selector), seconds * 1000L)
@@ -75,15 +75,19 @@ class SmokeTest {
         waitForInternet()
         shell("appops set ${context.packageName} android:mock_location allow")
         shell("pm clear $APP")
-        shell("cmd locale set-app-locales $APP --locales de-DE")
+        // Android goes on clearing in the background, which would also undo the choice of language.
+        Thread.sleep(5_000)
+        inGerman()
         shell("settings put system font_scale 1.0")
-        shell("rm -f /sdcard/Download/easywalk-failure.png")
+        shell("rm -f /data/local/tmp/easywalk-failure.png")
         gps.addTestProvider(
             LocationManager.GPS_PROVIDER, false, false, false, false, true, true, true,
             ProviderProperties.POWER_USAGE_HIGH, ProviderProperties.ACCURACY_FINE,
         )
         gps.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true)
     }
+
+    private fun inGerman() = shell("cmd locale set-app-locales $APP --locales de-DE")
 
     @After
     fun cleanUp() {
@@ -121,6 +125,7 @@ class SmokeTest {
             context.packageManager.getLaunchIntentForPackage(APP)!!
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
+        if (device.wait(Until.hasObject(By.text("Bereit für einen Spaziergang?")), 15_000L) != true) inGerman()
         find(By.text("Bereit für einen Spaziergang?"))
         picture("1-start")
         find(By.desc("Spaziergang aufzeichnen")).click()

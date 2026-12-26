@@ -7,9 +7,9 @@ adb logcat -c
 adb logcat > walk/logcat.txt &
 
 fetch_pictures() {
-  adb shell ls /sdcard/Download/ 2> /dev/null | tr -d '\r' | grep '^easywalk-' | while read -r f; do
+  adb shell ls /data/local/tmp/ 2> /dev/null | tr -d '\r' | grep '^easywalk-' | while read -r f; do
     [ "$1" = again ] || [ ! -e "walk/$f" ] || continue
-    adb pull "/sdcard/Download/$f" walk/ > /dev/null < /dev/null
+    adb pull "/data/local/tmp/$f" walk/ > /dev/null < /dev/null
   done
 }
 # Also while the test runs, so that they survive if the emulator crashes.
@@ -25,6 +25,7 @@ if [ $status != 0 ]; then
   echo "::group::Failure"
   find smoketest/build/outputs/androidTest-results -name '*.xml' -exec head -c 6000 {} +
   echo
+  grep -E 'E AndroidRuntime' walk/logcat.txt | head -80 | cut -c1-300
   grep -E 'AndroidRuntime|FATAL|SIG[A-Z]+|libc +:|DEBUG +:|easywalk' walk/logcat.txt | grep -v 'I PackageManager' | tail -150 | cut -c1-300
   echo "::endgroup::"
 fi
