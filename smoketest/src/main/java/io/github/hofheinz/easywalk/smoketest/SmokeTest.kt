@@ -2,6 +2,7 @@ package io.github.hofheinz.easywalk.smoketest
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.location.provider.ProviderProperties
@@ -14,6 +15,8 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -24,8 +27,6 @@ import org.junit.runner.RunWith
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.regex.Pattern
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Operates the app from outside, like a person would. Walks a loop above Gersfeld in the Rhön, a rural part of Germany, on a real Android system: with the
@@ -38,9 +39,8 @@ class SmokeTest {
     private val device = UiDevice.getInstance(instrumentation)
     private val gps = context.getSystemService(LocationManager::class.java)
 
-    private fun shell(command: String) {
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { while (it.read() >= 0) Unit }
-    }
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
 
     private fun picture(name: String) = shell("screencap -p /data/local/tmp/easywalk-$name.png")
 
@@ -183,6 +183,12 @@ class SmokeTest {
         find(By.desc("Näher heran")).click()
         Thread.sleep(6_000)
         picture("7-map-closer")
+        find(By.text("Nochmal gehen")).click()
+        Thread.sleep(6_000)
+        picture("7b-again")
+        find(By.text("Anhalten"))
+        find(By.text("Nochmal gehen"), seconds = 30)
+        share("7c-share")
 
         find(By.text("Zurück")).click()
         find(By.text("Meine Wege")).click()
@@ -196,6 +202,34 @@ class SmokeTest {
         internet(false)
         walkWithoutInternet()
         addTheBeginning()
+        updateToThePrivateKey()
+    }
+
+    /** Android shows the picture and asks which app to send it with. */
+    private fun share(name: String) {
+        find(By.text("Teilen")).click()
+        val end = SystemClock.uptimeMillis() + 40_000
+        while (device.currentPackageName == APP && SystemClock.uptimeMillis() < end) Thread.sleep(500)
+        Thread.sleep(4_000)
+        picture(name)
+        assertTrue("nothing to choose from", device.currentPackageName != APP)
+        device.pressBack()
+        find(By.text("Teilen"))
+    }
+
+    /**
+     * The first versions were signed with a public key. A version with a private key has to go over them, and the walks have
+     * to stay. The test uses a key made for this run, because the real one is not available here.
+     */
+    private fun updateToThePrivateKey() {
+        val answer = shell("pm install -r -t /data/local/tmp/update.apk")
+        assertTrue("update: $answer", answer.contains("Success"))
+        val signed = context.packageManager.getPackageInfo(APP, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!
+        assertTrue("the new key must be in use", signed.hasPastSigningCertificates())
+        openApp()
+        find(By.text("Meine Wege"), seconds = 40).click()
+        find(By.textStartsWith("2 Spaziergänge"))
+        picture("19-after-update")
     }
 
     /** Always with a new screen, even if there is one already. */
@@ -261,6 +295,7 @@ class SmokeTest {
         find(By.descContains("Den Punkt schieben"))
         Thread.sleep(6_000)
         picture("17-offline-map")
+        share("17b-offline-share")
         assertTrue("the climb must be known", !device.hasObject(By.textStartsWith("–")))
         // From here the way back has to lead to this walk again.
         find(By.text("Zurück")).click()

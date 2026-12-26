@@ -184,5 +184,10 @@
     <string name="fact_two_hours">People who spend two hours a week in nature feel healthy and content more often. It makes no difference whether in one day or spread out.</string>
     <string name="highest_point">Highest point: %1$s m</string>
     <string name="storey">The climb was like taking the stairs to the %1$s\u00A0floor.</string>
+    <string name="walk_again">Walk it again</string>
+    <string name="pause">Pause</string>
+    <string name="share">Share</string>
+    <string name="share_text">My walk: %1$s, %2$s</string>
+    <string name="at_time">at %1$s</string>
     <string name="credits">Maps: © basemap.de / BKG (CC BY 4.0), © swisstopo, © OpenStreetMap contributors. Heights: © Mapterhorn and the mapping agencies listed at mapterhorn.com/attribution.\n\nThe notes after a walk come from published research. They do not replace medical advice.</string>
 </resources>

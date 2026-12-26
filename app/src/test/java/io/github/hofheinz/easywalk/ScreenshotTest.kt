@@ -1,15 +1,22 @@
 package io.github.hofheinz.easywalk
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -44,7 +51,10 @@ import io.github.hofheinz.easywalk.ui.Tab
 import io.github.hofheinz.easywalk.ui.TabScaffold
 import io.github.hofheinz.easywalk.ui.WalkScreen
 import io.github.hofheinz.easywalk.ui.WalksScreen
+import io.github.hofheinz.easywalk.ui.drawWalkPicture
+import io.github.hofheinz.easywalk.ui.frameOf
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -162,6 +172,60 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
 
     @Test
     fun finishedWithoutHeights() = shoot("3f-no-heights", finishedScreen(null, Praise.WALK, Highlight.FirstWalk, track = emptyList()))
+
+    /** A usual walk near home: 36 m uphill in total, and only 22 m between the lowest and the highest point. */
+    private val small = points.mapIndexed { i, p -> p.copy(height = (431 + 8 * sin(i / 9.0) + 4 * sin(i / 3.7) + i * (80 - i) / 160).toFloat()) }
+
+    @Test
+    fun walkSmallHills() = shoot("4d-small-hills") { WalkScreen(walks[1].copy(climbM = 36), small, Highlight.RouteAgain(5, 0), {}, {}, {}) }
+
+    @Test
+    fun finishedSmallHills() = shoot("3g-small-hills", finishedScreen(null, Praise.HALF_HOUR, Highlight.RouteAgain(5, 0), track = small))
+
+    @Test
+    fun walksAgain() {
+        show { WalkScreen(walks[0], points, null, {}, {}, {}) }
+        val german = name.startsWith("de")
+        val go = if (german) "Nochmal gehen" else "Walk it again"
+        val pause = if (german) "Anhalten" else "Pause"
+        // The slider tells screen readers how high up the dot is.
+        val slider = SemanticsMatcher("has a state") { SemanticsProperties.StateDescription in it.config }
+        fun height() = compose.onNode(slider).fetchSemanticsNode().config[SemanticsProperties.StateDescription].takeWhile(Char::isDigit).toInt()
+        val heights = points.map { it.height!!.roundToInt() }
+        compose.onNodeWithText(go).performScrollTo()
+        assertEquals("shows the highest point first", heights.max(), height())
+        compose.mainClock.autoAdvance = false
+        fun tap(text: String, then: String) {
+            compose.onNodeWithText(text).performClick()
+            // The tap arrives a few frames later.
+            var frames = 0
+            while (compose.onAllNodesWithText(then).fetchSemanticsNodes().isEmpty()) {
+                assertTrue("$text does nothing", frames++ < 60)
+                compose.mainClock.advanceTimeByFrame()
+            }
+        }
+        tap(go, pause)
+        assertTrue("begins at the start, not at ${height()} m", height() == heights.first())
+        val seen = List(9) { compose.mainClock.advanceTimeBy(1_000); height() }
+        assertTrue("passes the highest point and the valley: $seen", seen.max() > heights.max() - 5 && seen.min() < 445)
+        compose.onRoot().captureRoboImage("build/screens/$name-4e-again.png")
+        // Pausing keeps the place, and going on ends at the end.
+        tap(pause, go)
+        val place = height()
+        compose.mainClock.advanceTimeBy(20_000)
+        assertEquals(place, height())
+        compose.onRoot().captureRoboImage("build/screens/$name-4f-paused.png")
+        tap(go, pause)
+        compose.mainClock.advanceTimeBy(7_000)
+        assertEquals(heights.last(), height())
+        compose.onNodeWithText(go).assertExists()
+    }
+
+    @Test
+    fun sharedPicture() = shoot("9-shared") {
+        val track = points.mapIndexed { i, p -> if (i < 12) p.copy(added = true) else p }
+        Image(drawWalkPicture(LocalContext.current, walks[0], track, frameOf(track), null), null, Modifier.fillMaxWidth())
+    }
 
     @Test
     fun walkFlat() = shoot("4c-flat") { WalkScreen(walks[0].copy(climbM = 7), flat, null, {}, {}, {}) }

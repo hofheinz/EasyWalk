@@ -6,11 +6,18 @@ adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb logcat > walk/logcat.txt &
 
+# The same app signed with another key, for the update at the end of the test.
+.github/sign-with-test-key.sh app/build/outputs/apk/preview/app-preview.apk update.apk || exit 1
+adb push update.apk /data/local/tmp/update.apk
+
 fetch_pictures() {
   adb shell ls /data/local/tmp/ 2> /dev/null | tr -d '\r' | grep '^easywalk-' | while read -r f; do
     [ "$1" = again ] || [ ! -e "walk/$f" ] || continue
     adb pull "/data/local/tmp/$f" walk/ > /dev/null < /dev/null
   done
+  # The picture that was made for sending. Only the app itself can read it, or root.
+  adb exec-out "su 0 sh -c 'cat /data/data/io.github.hofheinz.easywalk.preview/cache/share/*.jpg 2> /dev/null'" > walk/sent.tmp < /dev/null
+  if [ "$(tail -c 2 walk/sent.tmp | xxd -p)" = ffd9 ]; then mv walk/sent.tmp "walk/sent-$(md5sum < walk/sent.tmp | cut -c1-6).jpg"; else rm -f walk/sent.tmp; fi
 }
 # Also while the test runs, so that they survive if the emulator crashes.
 (while sleep 4; do fetch_pictures; done) &
@@ -32,7 +39,8 @@ fi
 
 # Small copies in the log, for whoever cannot download the pictures: base64 -d turns one back into a JPEG.
 if command -v convert > /dev/null; then
-  for f in walk/*.png; do
+  for f in walk/*.png walk/sent-*.jpg; do
+    [ -e "$f" ] || continue
     echo "::group::$f"
     convert "$f" -resize 540x -quality 70 jpg:- | base64 -w 0
     echo

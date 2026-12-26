@@ -87,7 +87,7 @@ private fun overpass(weight: FontWeight) = Font(
     variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
 )
 
-private val Overpass = FontFamily(
+internal val Overpass = FontFamily(
     overpass(FontWeight.Normal), overpass(FontWeight.SemiBold), overpass(FontWeight.Bold), overpass(FontWeight.ExtraBold),
 )
 

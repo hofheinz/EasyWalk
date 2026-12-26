@@ -183,5 +183,10 @@
     <string name="fact_two_hours">Menschen, die pro Woche zwei Stunden im Grünen sind, fühlen sich häufiger gesund und zufrieden. Ob an einem Tag oder verteilt, macht keinen Unterschied.</string>
     <string name="highest_point">Höchster Punkt: %1$s m</string>
     <string name="storey">Bergauf war das wie Treppensteigen bis in den %1$s\u00A0Stock.</string>
+    <string name="walk_again">Nochmal gehen</string>
+    <string name="pause">Anhalten</string>
+    <string name="share">Teilen</string>
+    <string name="share_text">Mein Spaziergang: %1$s, %2$s</string>
+    <string name="at_time">um %1$s Uhr</string>
     <string name="credits">Karten: © basemap.de / BKG (CC BY 4.0), © swisstopo, © OpenStreetMap-Mitwirkende. Höhen: © Mapterhorn und die unter mapterhorn.com/attribution genannten Landesvermessungen.\n\nDie Hinweise nach einem Spaziergang stammen aus veröffentlichten Studien. Sie ersetzen keinen ärztlichen Rat.</string>
 </resources>

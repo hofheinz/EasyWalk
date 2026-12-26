@@ -25,8 +25,7 @@ android {
     }
 
     signingConfigs {
-        // Preview builds only. The key is public so that every build can update the one before it.
-        // A store release needs its own private key.
+        // This key is public. The private key is only added when a version is published, see .github/sign.sh.
         getByName("debug") {
             storeFile = file("preview.keystore")
             storePassword = "android"

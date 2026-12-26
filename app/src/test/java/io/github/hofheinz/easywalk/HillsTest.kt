@@ -16,7 +16,8 @@ class HillsTest {
         val hills = hills(200f, 260f, 300f, 240f, 280f, 210f)!!
         assertEquals(2, hills.top)
         assertEquals(listOf(2..3, 4..5), hills.descents)
-        assertEquals(100f, hills.span)
+        assertEquals(1f, hills.level(2))
+        assertEquals(0f, hills.level(0))
         assertEquals(6, hills.along.size)
         assertEquals(hills.lengthM, hills.along.last(), 0.0)
     }
@@ -27,8 +28,22 @@ class HillsTest {
     @Test
     fun `a flat walk stays flat`() {
         val hills = hills(12f, 13f, 12f, 14f, 12f)!!
-        assertEquals(40f, hills.span)
+        assertTrue("${hills.reach}", hills.reach < 0.25f)
         assertTrue(hills.descents.isEmpty())
+        assertEquals(0f, hills(5f, 5f, 5f)!!.level(1))
+    }
+
+    @Test
+    fun `small hills are something to look at`() {
+        assertEquals(1f, hills(400f, 425f)!!.reach)
+        assertTrue(hills(400f, 415f)!!.reach > 0.7f)
+        assertTrue("and a larger hill is never lower", listOf(2f, 5f, 9f, 14f, 20f, 25f, 80f).map { hills(0f, it)!!.reach }.zipWithNext().all { (a, b) -> b >= a })
+    }
+
+    @Test
+    fun `finds the place after a part of the way`() {
+        val hills = hills(200f, 260f, 300f, 240f, 280f)!!
+        assertEquals(listOf(0, 1, 2, 4, 4), listOf(0.0, 0.2, 0.4, 1.0, 1.7).map(hills::indexAt))
     }
 
     @Test

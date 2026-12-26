@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -378,20 +380,43 @@ fun WalkScreen(
     onBack: () -> Unit,
     onBeginning: () -> Unit,
     onDelete: () -> Unit,
+    sharing: Boolean = false,
+    onShare: () -> Unit = {},
 ) {
     val format = rememberFormat()
     var asking by rememberSaveable { mutableStateOf(false) }
     val track = remember(points) { points.map { it.position } }
     val hills = remember(points) { if (points.all { it.height != null }) Hills.of(points) else null }
     var position by remember(points.size) { mutableIntStateOf(hills?.top ?: 0) }
+    // How much of the way has been walked again. Null if it is not being walked again.
+    var again by remember(points.size) { mutableStateOf<Double?>(null) }
+    var playing by remember(points.size) { mutableStateOf(false) }
+    LaunchedEffect(playing) {
+        if (!playing || hills == null) return@LaunchedEffect
+        var last = withFrameMillis { it }
+        while (true) {
+            val now = withFrameMillis { it }
+            // About 30 pictures a second are enough, and older phones can keep up.
+            if (now - last < 30) continue
+            // After a break, for example in another app, it goes on where it was.
+            val done = (again ?: 0.0) + (now - last).coerceAtMost(250).toDouble() / WALK_AGAIN_MS
+            last = now
+            position = hills.indexAt(done)
+            again = done.takeIf { it < 1 }
+            if (done >= 1) break
+        }
+        playing = false
+    }
     Column(Modifier.fillMaxSize().background(Ground)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val content = remember(points) {
                 val (added, recorded) = points.partition { it.added }
                 MapContent(listOf(recorded.map { it.position }), added = (added + recorded.take(1)).map { it.position })
             }
-            WalkMap(content.copy(marker = if (hills != null) track.getOrNull(position) else null), Modifier.fillMaxSize())
+            val ahead = if (again == null) emptyList() else track.subList(position.coerceAtMost(track.size), track.size)
+            WalkMap(content.copy(marker = if (hills != null) track.getOrNull(position) else null, ahead = ahead), Modifier.fillMaxSize())
             BackButton(onBack)
+            if (track.size > 1) ShareButton(sharing, onShare, Modifier.align(Alignment.TopEnd))
             // Below the back button, which could not be tapped otherwise.
             if (track.isEmpty()) Box(Modifier.statusBarsPadding().padding(top = 72.dp)) { Notice(stringResource(R.string.track_missing)) }
         }
@@ -408,7 +433,22 @@ fun WalkScreen(
                 Modifier.padding(horizontal = 8.dp), 30.sp,
             )
             if (hills != null) {
-                HillProfile(hills, position.coerceIn(hills.heights.indices), walk.climbM, { position = it })
+                val at = position.coerceIn(hills.heights.indices)
+                HillProfile(
+                    hills, at, points[at].time, walk.climbM, playing, conquered = again == null || at >= hills.top,
+                    onPlay = {
+                        if (!playing && again == null) {
+                            again = 0.0
+                            position = 0
+                        }
+                        playing = !playing
+                    },
+                    onMove = {
+                        playing = false
+                        again = null
+                        position = it
+                    },
+                )
             } else if (track.isNotEmpty()) {
                 Quiet(stringResource(R.string.heights_missing), Modifier.padding(horizontal = 8.dp))
             }
@@ -441,6 +481,21 @@ internal fun BackButton(onClick: () -> Unit) {
         Row(Modifier.padding(start = 10.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_back), null, Modifier.size(28.dp))
             Strong(stringResource(R.string.back))
+        }
+    }
+}
+
+private const val WALK_AGAIN_MS = 15_000
+
+@Composable
+private fun ShareButton(sharing: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Surface(
+        onClick, modifier.statusBarsPadding().padding(16.dp), enabled = !sharing, shape = RoundedCornerShape(16.dp),
+        color = Color.White, contentColor = Ink, shadowElevation = 3.dp,
+    ) {
+        Row(Modifier.padding(start = 14.dp, end = 18.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (sharing) CircularProgressIndicator(Modifier.size(26.dp), Ink, 3.dp) else Icon(painterResource(R.drawable.ic_share), null, Modifier.size(26.dp))
+            Strong(stringResource(R.string.share))
         }
     }
 }

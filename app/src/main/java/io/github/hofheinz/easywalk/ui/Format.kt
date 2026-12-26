@@ -70,6 +70,10 @@ class Format(private val context: Context, val zone: ZoneId = ZoneId.systemDefau
         DateTimeFormatter.ofPattern(if (locale.language == "de") "EEEE, d. MMMM" else "EEEE d MMMM", locale)
             .format(Instant.ofEpochMilli(time).atZone(zone))
 
+    /** The time of day, such as "um 10:32 Uhr". */
+    fun clockTime(time: Long): String =
+        context.getString(R.string.at_time, DateTimeFormatter.ofPattern("H:mm", locale).format(Instant.ofEpochMilli(time).atZone(zone)))
+
     fun month(time: Long): YearMonth = YearMonth.from(Instant.ofEpochMilli(time).atZone(zone))
 
     fun month(month: YearMonth): String {

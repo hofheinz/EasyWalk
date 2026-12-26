@@ -1,5 +1,7 @@
 package io.github.hofheinz.easywalk.core
 
+import kotlin.math.pow
+
 /** The hills of a walk, ready to be drawn as the mountain that was climbed. */
 class Hills private constructor(val heights: List<Float>, val along: List<Double>) {
     val lengthM = along.last().coerceAtLeast(1.0)
@@ -7,12 +9,21 @@ class Hills private constructor(val heights: List<Float>, val along: List<Double
     val high = heights.max()
     val top = heights.indexOf(high)
 
-    /** The real difference, or at least 40 m, so that a flat walk looks flat. */
-    val span = maxOf(high - low, MIN_SPAN_M)
+    private val range = high - low
+
+    /** How much of the picture the hills fill. Most walks near home have small hills, so 25 m are already a full mountain. */
+    val reach = (range / FULL_MOUNTAIN_M).coerceAtMost(1f).pow(0.6f)
+
+    /** How high up point [i] is in the picture, from 0 to at most 1. */
+    fun level(i: Int): Float = if (range == 0f) 0f else (heights[i] - low) / range * reach
+
+    /** The point after this [fraction] of the way. */
+    fun indexAt(fraction: Double): Int =
+        along.binarySearch(fraction.coerceIn(0.0, 1.0) * lengthM).let { if (it >= 0) it else (-it - 1).coerceAtMost(along.lastIndex) }
 
     /** Each larger way down, from a peak to the valley after it. These sides lie in the shade. */
     val descents: List<IntRange> = buildList {
-        val enough = span * 0.12f
+        val enough = maxOf(range * 0.12f, 2f)
         var peak = 0
         var valley = 0
         var falling = false
@@ -36,7 +47,7 @@ class Hills private constructor(val heights: List<Float>, val along: List<Double
     }
 
     companion object {
-        private const val MIN_SPAN_M = 40f
+        private const val FULL_MOUNTAIN_M = 25f
 
         /** Null if too many heights are unknown, as after a walk without internet. */
         fun of(points: List<TrackPoint>): Hills? {

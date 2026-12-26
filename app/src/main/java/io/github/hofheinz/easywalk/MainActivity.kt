@@ -64,6 +64,7 @@ import io.github.hofheinz.easywalk.ui.TabScaffold
 import io.github.hofheinz.easywalk.ui.WalkScreen
 import io.github.hofheinz.easywalk.ui.WalksScreen
 import io.github.hofheinz.easywalk.ui.rememberConnection
+import io.github.hofheinz.easywalk.ui.shareWalk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -231,7 +232,23 @@ private fun WalkDetails(
 ) {
     val points by remember(walk.id) { app.repository.track(walk.id) }.collectAsStateWithLifecycle(null)
     val note = remember(walk, all) { routeHighlight(walk, all.filter { it.startedAt < walk.startedAt }) }
-    points?.let { WalkScreen(walk, it, note, onBack, onBeginning, onDelete) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
+    points?.let { track ->
+        WalkScreen(walk, track, note, onBack, onBeginning, onDelete, sharing) {
+            if (sharing) return@WalkScreen
+            sharing = true
+            // Stops if the user goes back before the picture is ready.
+            scope.launch {
+                try {
+                    shareWalk(context, walk, track)
+                } finally {
+                    sharing = false
+                }
+            }
+        }
+    }
 }
 
 @Composable

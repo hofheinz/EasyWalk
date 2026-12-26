@@ -59,6 +59,8 @@ data class MapContent(
     /** The part of a walk that was added later, drawn as a dashed line. */
     val added: List<LatLon> = emptyList(),
     val marker: LatLon? = null,
+    /** The part of the walk that is still ahead, while it is being walked again. */
+    val ahead: List<LatLon> = emptyList(),
     /** Areas that are stored on the phone. */
     val saved: List<Area> = emptyList(),
     val camera: MapCamera = MapCamera.Everything,
@@ -156,6 +158,9 @@ private class MapController(val view: MapView, private val inset: Int) {
     private var region: Region? = null
     private var content = MapContent()
 
+    /** What the layers show already. A walk that is being walked again changes the content many times a second. */
+    private var drawn: MapContent? = null
+
     /** What the camera was last moved to, so that it does not undo the user's own moves. */
     private var framed: Any? = null
     private var started = false
@@ -197,6 +202,8 @@ private class MapController(val view: MapView, private val inset: Int) {
     }
 
     fun show(content: MapContent) {
+        // Walking again starts with a view of the whole walk.
+        if (content.ahead.isNotEmpty() && this.content.ahead.isEmpty()) framed = null
         this.content = content
         update()
     }
@@ -216,6 +223,7 @@ private class MapController(val view: MapView, private val inset: Int) {
         map.setStyle(Style.Builder().fromUri(MapServer.styleUrl(wanted))) { loaded ->
             if (region == wanted && !closed) {
                 addOwnLayers(loaded)
+                drawn = null
                 style = loaded
                 draw()
             }
@@ -226,10 +234,13 @@ private class MapController(val view: MapView, private val inset: Int) {
         val style = style ?: return
         fun fill(source: String, features: List<Feature>) =
             style.getSourceAs<GeoJsonSource>(source)?.setGeoJson(FeatureCollection.fromFeatures(features))
-        fill(TRACKS, content.tracks.filter { it.size > 1 }.map { it.feature() })
-        fill(ADDED, listOf(content.added).filter { it.size > 1 }.map { it.feature() })
-        fill(MARKER, listOfNotNull(content.marker?.let { Feature.fromGeometry(it.point()) }))
-        fill(SAVED, content.saved.map { Feature.fromGeometry(Polygon.fromLngLats(listOf(it.corners().map { p -> p.point() }))) })
+        val old = drawn
+        if (old?.tracks != content.tracks) fill(TRACKS, content.tracks.filter { it.size > 1 }.map { it.feature() })
+        if (old?.added != content.added) fill(ADDED, listOf(content.added).filter { it.size > 1 }.map { it.feature() })
+        if (old == null || old.ahead != content.ahead) fill(AHEAD, listOf(content.ahead).filter { it.size > 1 }.map { it.feature() })
+        if (old == null || old.marker != content.marker) fill(MARKER, listOfNotNull(content.marker?.let { Feature.fromGeometry(it.point()) }))
+        if (old?.saved != content.saved) fill(SAVED, content.saved.map { Feature.fromGeometry(Polygon.fromLngLats(listOf(it.corners().map { p -> p.point() }))) })
+        drawn = content
     }
 
     private fun moveCamera() {
@@ -328,12 +339,13 @@ private class MapController(val view: MapView, private val inset: Int) {
     private companion object {
         const val TRACKS = "easywalk-tracks"
         const val ADDED = "easywalk-added"
+        const val AHEAD = "easywalk-ahead"
         const val MARKER = "easywalk-marker"
         const val SAVED = "easywalk-saved"
     }
 
     private fun addOwnLayers(style: Style) {
-        for (source in listOf(SAVED, TRACKS, ADDED, MARKER)) style.addSource(GeoJsonSource(source))
+        for (source in listOf(SAVED, TRACKS, ADDED, AHEAD, MARKER)) style.addSource(GeoJsonSource(source))
         style.addLayer(
             FillLayer("easywalk-saved-fill", SAVED).withProperties(PropertyFactory.fillColor(GREEN), PropertyFactory.fillOpacity(0.18f)),
         )
@@ -346,6 +358,7 @@ private class MapController(val view: MapView, private val inset: Int) {
         )
         style.addLayer(line("easywalk-casing", TRACKS, INK, 9f))
         style.addLayer(line("easywalk-line", TRACKS, YELLOW, 5f))
+        style.addLayer(line("easywalk-ahead-line", AHEAD, PALE, 5f))
         style.addLayer(
             CircleLayer("easywalk-dot", MARKER).withProperties(
                 PropertyFactory.circleRadius(10f), PropertyFactory.circleColor(BLUE),
@@ -362,6 +375,7 @@ private class MapController(val view: MapView, private val inset: Int) {
 
 private const val INK = 0xFF12211A.toInt()
 private const val YELLOW = 0xFFFFCC00.toInt()
+private const val PALE = 0xFFC9D5CD.toInt()
 private const val BLUE = 0xFF1F5C80.toInt()
 private const val GREEN = 0xFF1A6640.toInt()
 

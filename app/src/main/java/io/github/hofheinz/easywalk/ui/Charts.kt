@@ -3,6 +3,7 @@ package io.github.hofheinz.easywalk.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -12,8 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,7 +68,7 @@ import kotlin.math.roundToInt
  * Draws the hills as one mountain from edge to edge, with the shaded sides darker and a flag on the highest
  * point. [raised] goes from 0 to 1 while the flag is put up.
  */
-private fun DrawScope.mountain(hills: Hills, x: (Int) -> Float, y: (Int) -> Float, raised: Float = 1f) {
+internal fun DrawScope.mountain(hills: Hills, x: (Int) -> Float, y: (Int) -> Float, raised: Float = 1f) {
     val last = hills.heights.lastIndex
     val ridge = Path().apply {
         moveTo(0f, y(0))
@@ -92,11 +97,16 @@ private fun DrawScope.mountain(hills: Hills, x: (Int) -> Float, y: (Int) -> Floa
             DarkGreen,
         )
     }
+    flag(Offset(x(hills.top), y(hills.top) + 2.dp.toPx()), raised)
+}
+
+/** Near the right edge the flag blows to the left. */
+private fun DrawScope.flagIsTurned(x: Float) = x > size.width - 40.dp.toPx()
+
+internal fun DrawScope.flag(foot: Offset, raised: Float = 1f) {
     if (raised <= 0f) return
-    val foot = Offset(x(hills.top), y(hills.top) + 2.dp.toPx())
     val tip = foot.y - FLAG.toPx() * raised
-    // Near the right edge the flag blows to the left.
-    val side = if (foot.x > size.width - 40.dp.toPx()) -1 else 1
+    val side = if (flagIsTurned(foot.x)) -1 else 1
     drawLine(Ink, foot, Offset(foot.x, tip), 4.dp.toPx(), StrokeCap.Round)
     drawPath(
         Path().apply {
@@ -109,7 +119,7 @@ private fun DrawScope.mountain(hills: Hills, x: (Int) -> Float, y: (Int) -> Floa
     )
 }
 
-private val FLAG = 30.dp
+internal val FLAG = 30.dp
 
 /** The mountain of a finished walk. It rises, and then the flag goes up. */
 @Composable
@@ -137,22 +147,35 @@ fun WalkMountain(hills: Hills, modifier: Modifier = Modifier) {
         val foot = size.height * 0.2f
         val room = size.height - foot - FLAG.toPx() - 4.dp.toPx()
         val x = { i: Int -> (hills.along[i] / hills.lengthM * size.width).toFloat() }
-        val y = { i: Int -> size.height - (foot + (hills.heights[i] - hills.low) / hills.span * room) * rise }
+        val y = { i: Int -> size.height - (foot + hills.level(i) * room) * rise }
         mountain(hills, x, y, raised)
         if (raised > 0f) {
             val text = measurer.measure(label, style)
             val flag = x(hills.top)
             val right = flag + 38.dp.toPx()
-            val left = if (right + text.size.width < size.width - 8.dp.toPx()) right else flag - text.size.width - 10.dp.toPx()
+            val left = if (right + text.size.width < size.width - 8.dp.toPx()) right else flag - text.size.width - (if (flagIsTurned(flag)) 38 else 10).dp.toPx()
             // In the middle of a narrow screen the text fits on neither side.
             if (left >= 8.dp.toPx()) drawText(text, topLeft = Offset(left, y(hills.top) - FLAG.toPx()), alpha = raised)
         }
     }
 }
 
-/** The hills of a walk with a slider at the bottom. Both can be dragged. [position] is an index into the hills. */
+/**
+ * The hills of a walk with a slider at the bottom. Both can be dragged, and the button walks along by itself.
+ * [position] is an index into the hills, [time] is when the walker was there. The flag goes up when [conquered].
+ */
 @Composable
-fun HillProfile(hills: Hills, position: Int, climbM: Int?, onMove: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun HillProfile(
+    hills: Hills,
+    position: Int,
+    time: Long,
+    climbM: Int?,
+    playing: Boolean,
+    conquered: Boolean,
+    onPlay: () -> Unit,
+    onMove: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val format = rememberFormat()
     val along = hills.along
     val total = hills.lengthM
@@ -160,14 +183,21 @@ fun HillProfile(hills: Hills, position: Int, climbM: Int?, onMove: (Int) -> Unit
     val here = stringResource(R.string.height_here, format.metres(hills.heights[position].roundToInt()))
     val label = stringResource(R.string.height_label, format.metres(hills.low.roundToInt()), format.metres(hills.high.roundToInt()))
     val move by rememberUpdatedState(onMove)
-    fun moveTo(fraction: Float) = move(
-        along.binarySearch(fraction.coerceIn(0f, 1f) * total).let { if (it >= 0) it else (-it - 1).coerceAtMost(along.lastIndex) },
-    )
+    fun moveTo(fraction: Float) = move(hills.indexAt(fraction.toDouble()))
+    val raised by animateFloatAsState(if (conquered) 1f else 0f, tween(if (conquered) 600 else 0), label = "flag")
     Surface(modifier.fillMaxWidth(), RoundedCornerShape(20.dp), Yellow, Ink) {
         Column {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).clearAndSetSemantics {}, Arrangement.spacedBy(12.dp), Alignment.Bottom) {
-                Text(hint, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                Text(here, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Surface(onPlay, Modifier.weight(1f, fill = false).heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp), color = Ink, contentColor = Color.White) {
+                    Row(Modifier.padding(start = 12.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Icon(painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play), null, Modifier.size(24.dp))
+                        StrongLine(stringResource(if (playing) R.string.pause else R.string.walk_again), size = 18.sp)
+                    }
+                }
+                Column(Modifier.padding(start = 10.dp).clearAndSetSemantics {}, horizontalAlignment = Alignment.End) {
+                    Text(here, fontWeight = FontWeight.Bold)
+                    Text(format.clockTime(time), fontSize = 16.sp)
+                }
             }
             Canvas(
                 Modifier.fillMaxWidth().height(180.dp)
@@ -193,8 +223,8 @@ fun HillProfile(hills: Hills, position: Int, climbM: Int?, onMove: (Int) -> Unit
                 val foot = 58.dp.toPx()
                 val room = size.height - foot - FLAG.toPx() - 6.dp.toPx()
                 val x = { i: Int -> edge + (along[i] / total * (size.width - 2 * edge)).toFloat() }
-                val y = { i: Int -> size.height - foot - (hills.heights[i] - hills.low) / hills.span * room }
-                mountain(hills, x, y)
+                val y = { i: Int -> size.height - foot - hills.level(i) * room }
+                mountain(hills, x, y, raised)
                 val at = Offset(x(position), y(position))
                 val slider = size.height - 26.dp.toPx()
                 drawLine(Color.White.copy(alpha = 0.45f), Offset(edge, slider), Offset(size.width - edge, slider), 8.dp.toPx(), StrokeCap.Round)
