@@ -13,7 +13,7 @@ export PRIVATE_PASS=$password PUBLIC_PASS=android
 base64 -d <<< "$key" > "$work/key.p12"
 unset SIGNING_KEY password key
 apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-"$apksigner" sign --out "$2" --lineage "${LINEAGE:-app/signing.lineage}" --rotation-min-sdk-version 28 \
+"$apksigner" sign --out "$2" --lineage "${LINEAGE:-app/signing.lineage}" --rotation-min-sdk-version 28 --v4-signing-enabled false \
   --ks app/preview.keystore --ks-key-alias androiddebugkey --ks-pass env:PUBLIC_PASS \
   --next-signer --ks "$work/key.p12" --ks-key-alias easywalk --ks-pass env:PRIVATE_PASS "$1"
 "$apksigner" verify --min-sdk-version 28 --print-certs "$2" | grep 'certificate DN'

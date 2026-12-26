@@ -55,17 +55,25 @@ import java.time.Instant
 import kotlin.coroutines.resume
 
 private const val WIDTH = 360
-private const val HEIGHT = 480
+private const val HEIGHT = 510
 private const val MAP_HEIGHT = 262
 private const val SCALE = 3f
+private const val HEIGHTS = "© Mapterhorn"
+private val CREDITS = mapOf(
+    Region.GERMANY to "© basemap.de / BKG (CC BY 4.0)",
+    Region.SWITZERLAND to "© swisstopo",
+    Region.ELSEWHERE to "OpenFreeMap © OpenMapTiles © OpenStreetMap",
+)
 private const val MAP_TIMEOUT_MS = 12_000L
 
 /** Makes a picture of the walk and lets the user choose an app to send it with. */
 suspend fun shareWalk(context: Context, walk: WalkSummary, points: List<TrackPoint>) {
     val frame = frameOf(points)
     val map = loadMap(context, frame, points.first().position)
+    // The licences of the maps ask for this wherever the map is shown.
+    val credit = if (map == null) HEIGHTS else "${CREDITS.getValue(Region.of(points.first().position))}, $HEIGHTS"
     val file = withContext(Dispatchers.Default) {
-        val picture = drawWalkPicture(context, walk, points, frame, map)
+        val picture = drawWalkPicture(context, walk, points, frame, map, credit)
         val folder = File(context.cacheDir, "share").apply { deleteRecursively(); mkdirs() }
         val day = Instant.ofEpochMilli(walk.startedAt).atZone(Format(context).zone).toLocalDate()
         File(folder, "EasyWalk-$day.jpg").also { f -> f.outputStream().use { picture.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 90, it) } }
@@ -96,6 +104,7 @@ private suspend fun loadMap(context: Context, frame: PictureFrame, place: LatLon
                 .withStyleBuilder(Style.Builder().fromUri(MapServer.styleUrl(Region.of(place))))
                 .withCameraPosition(CameraPosition.Builder().target(LatLng(frame.center.lat, frame.center.lon)).zoom(frame.zoom).build())
                 .withLogo(false)
+                .withAttribution(false)
             val snapshotter = MapSnapshotter(context, options)
             waiting.invokeOnCancellation { snapshotter.cancel() }
             snapshotter.start(
@@ -107,7 +116,7 @@ private suspend fun loadMap(context: Context, frame: PictureFrame, place: LatLon
 }
 
 /** Always the same size and font size, whatever the phone is set to. */
-internal fun drawWalkPicture(context: Context, walk: WalkSummary, points: List<TrackPoint>, frame: PictureFrame, map: ImageBitmap?): ImageBitmap {
+internal fun drawWalkPicture(context: Context, walk: WalkSummary, points: List<TrackPoint>, frame: PictureFrame, map: ImageBitmap?, credit: String): ImageBitmap {
     val density = Density(SCALE, 1f)
     val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr)
     val picture = ImageBitmap((WIDTH * SCALE).toInt(), (HEIGHT * SCALE).toInt())
@@ -115,6 +124,10 @@ internal fun drawWalkPicture(context: Context, walk: WalkSummary, points: List<T
         val hills = Hills.of(points)
         drawRect(Yellow)
         drawMap(points, hills, frame, map)
+        val source = measurer.measure(credit, BASE.copy(fontSize = 9.sp, lineHeight = 11.sp))
+        val corner = Offset(size.width - source.size.width - 6.dp.toPx(), MAP_HEIGHT.dp.toPx() - source.size.height - 2.dp.toPx())
+        drawRect(Color.White.copy(alpha = 0.75f), corner - Offset(6.dp.toPx(), 2.dp.toPx()), Size(size.width - corner.x + 6.dp.toPx(), source.size.height + 4.dp.toPx()))
+        drawText(source, topLeft = corner)
         drawNumbers(Format(context), context, walk, measurer)
         val ground = 100.dp.toPx()
         inset(0f, size.height - ground - FLAG.toPx(), 0f, 0f) {
@@ -161,8 +174,9 @@ private fun DrawScope.drawNumbers(format: Format, context: Context, walk: WalkSu
     val title = measurer.measure(format.title(walk.startedAt), BASE.copy(fontSize = 25.sp, fontWeight = FontWeight.ExtraBold))
     drawText(title, topLeft = Offset(left, y))
     val day = measurer.measure(format.day(walk.startedAt), BASE.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
-    drawText(day, topLeft = Offset(size.width - left - day.size.width, y + title.lastBaseline - day.lastBaseline))
-    y += title.size.height + 4.dp.toPx()
+    y += title.size.height
+    drawText(day, topLeft = Offset(left, y))
+    y += day.size.height + 6.dp.toPx()
     val numbers = listOf(
         format.distance(walk.distanceM) to R.string.walked, format.duration(walk.durationMs) to R.string.on_foot, format.climb(walk.climbM) to R.string.climbed,
     )

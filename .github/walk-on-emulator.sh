@@ -35,6 +35,14 @@ if [ $status != 0 ]; then
   grep -E 'E AndroidRuntime' walk/logcat.txt | head -80 | cut -c1-300
   grep -E 'AndroidRuntime|FATAL|SIG[A-Z]+|libc +:|DEBUG +:|easywalk' walk/logcat.txt | grep -v 'I PackageManager' | tail -150 | cut -c1-300
   echo "::endgroup::"
+  echo "::group::System crashes"
+  timeout 20 adb logcat -d -b crash | tail -80 | cut -c1-300
+  echo "::endgroup::"
+  # Everything of the last minutes: base64 -d | gunzip
+  echo "::group::logcat"
+  tail -20000 walk/logcat.txt | gzip -9 | base64 -w 0
+  echo
+  echo "::endgroup::"
 fi
 
 # Small copies in the log, for whoever cannot download the pictures: base64 -d turns one back into a JPEG.

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -224,7 +225,13 @@ class ScreenshotTest(private val name: String, private val qualifiers: String, p
     @Test
     fun sharedPicture() = shoot("9-shared") {
         val track = points.mapIndexed { i, p -> if (i < 12) p.copy(added = true) else p }
-        Image(drawWalkPicture(LocalContext.current, walks[0], track, frameOf(track), null), null, Modifier.fillMaxWidth())
+        // The afternoon walk has the longest name.
+        Image(drawWalkPicture(LocalContext.current, walks[1], track, frameOf(track), ImageBitmap(1080, 786), "© basemap.de / BKG (CC BY 4.0), © Mapterhorn"), null, Modifier.fillMaxWidth())
+    }
+
+    @Test
+    fun sharedPictureWithoutMap() = shoot("9b-shared-without-map") {
+        Image(drawWalkPicture(LocalContext.current, walks[0], small, frameOf(small), null, "© Mapterhorn"), null, Modifier.fillMaxWidth())
     }
 
     @Test
