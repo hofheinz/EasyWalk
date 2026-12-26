@@ -1,6 +1,8 @@
 #!/bin/bash
 # Runs the smoke test on the emulator that is already up, and collects its pictures.
 mkdir -p walk
+# A slow emulator may say that its own home screen is not responding, on top of the app.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb logcat > walk/logcat.txt &
 
