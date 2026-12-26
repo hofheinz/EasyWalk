@@ -90,6 +90,7 @@ class SmokeTest {
         Thread.sleep(5_000)
         shell("cmd locale set-app-locales $APP --locales de-DE")
         shell("settings put system font_scale 1.0")
+        shell("settings put global auto_time 0")
         shell("rm -f /data/local/tmp/easywalk-failure.png")
         for (attempt in 1..10) {
             shell("appops set ${context.packageName} android:mock_location allow")
@@ -112,6 +113,7 @@ class SmokeTest {
     fun cleanUp() {
         gps.removeTestProvider(LocationManager.GPS_PROVIDER)
         internet(true)
+        shell("settings put global auto_time 1")
     }
 
     private fun internet(on: Boolean) {
@@ -152,7 +154,7 @@ class SmokeTest {
         find(By.res("com.android.permissioncontroller", "permission_allow_button")).click()
 
         find(By.text("Spaziergang läuft"))
-        val startedAt = System.currentTimeMillis() - STEPS * 10_000L
+        val startedAt = System.currentTimeMillis()
         walk(0..STEPS / 3, startedAt)
         Thread.sleep(8_000)
         picture("3-walking")
@@ -162,6 +164,7 @@ class SmokeTest {
         Thread.sleep(2_000)
         assertTrue(!device.isScreenOn)
         walk(STEPS / 3 + 1..STEPS, startedAt)
+        setClock(startedAt + WALK_MS)
         device.wakeUp()
         shell("wm dismiss-keyguard")
         find(By.text("Spaziergang läuft"))
@@ -174,7 +177,7 @@ class SmokeTest {
 
         find(By.text("Beenden")).click()
         find(By.text("Ja, beenden")).click()
-        find(By.text("Schöner Spaziergang!"))
+        find(By.text("Gut gemacht!"))
         find(By.textStartsWith("3,"))
         Thread.sleep(1_000)
         picture("5-finished")
@@ -272,6 +275,12 @@ class SmokeTest {
     }
 
     /** On the Wasserkuppe, four kilometres away from the first walk. Its map can only come from the saved area. */
+    /** The positions are sent much faster than anyone walks. The clock has to catch up, so that the walk takes 35 minutes. */
+    private fun setClock(time: Long) {
+        shell("su 0 date @${time / 1000 + 1}")
+        assertTrue("the clock cannot be set", System.currentTimeMillis() >= time)
+    }
+
     private fun lookAtMedalsAndFacts() {
         scrollTo(By.text("Alle Medaillen ansehen")).click()
         find(By.text("Deine Medaillen"))
@@ -312,13 +321,15 @@ class SmokeTest {
         find(By.text("Los")).click()
         find(By.desc("Spaziergang aufzeichnen")).click()
         find(By.text("Spaziergang läuft"))
-        walk(0..STEPS, System.currentTimeMillis() - STEPS * 10_000L, lat = 50.4960, lon = 9.9400)
+        val startedAt = System.currentTimeMillis()
+        walk(0..STEPS, startedAt, lat = 50.4960, lon = 9.9400)
+        setClock(startedAt + WALK_MS)
         Thread.sleep(6_000)
         picture("13-offline-walking")
         assertTrue("the map is there, so there is nothing to explain", !device.hasObject(By.textStartsWith("Hier ist kein Internet")))
         find(By.text("Beenden")).click()
         find(By.text("Ja, beenden")).click()
-        find(By.text("Schöner Spaziergang!"))
+        find(By.text("Gut gemacht!"))
         find(By.textStartsWith("3,"))
         Thread.sleep(1_000)
         picture("14-offline-finished")
@@ -359,5 +370,6 @@ class SmokeTest {
     private companion object {
         const val APP = "io.github.hofheinz.easywalk.preview"
         const val STEPS = 210
+        const val WALK_MS = STEPS * 10_000L
     }
 }
